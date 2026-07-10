@@ -4,6 +4,8 @@ ConfereAí é uma extensão para navegadores compatíveis com Manifest V3, criad
 
 A ferramenta não determina se uma notícia é verdadeira ou falsa. Ela aponta sinais de baixo, médio ou alto risco e recomenda verificação em fontes confiáveis.
 
+O projeto nasceu em contexto acadêmico, no curso de Ciência da Computação da Univali, e segue evoluindo como uma extensão independente de apoio à educação midiática. A origem acadêmica continua fazendo parte da identidade do ConfereAí: critérios transparentes, uso responsável de IA e foco em leitura crítica antes do compartilhamento.
+
 ## Como funciona
 
 A extensão coleta o conteúdo da página atual ou de prints enviados pelo usuário e envia para uma API hospedada na Vercel. O backend aplica regras locais transparentes, consulta palavras-chave eleitorais, salva o histórico no Supabase e, quando configurado, usa Gemini para triagem de escopo, apoio na extração de metadados e análise complementar.
@@ -125,13 +127,13 @@ Resposta esperada:
 
 ## Site do projeto
 
-O ConfereAí também possui um site de apresentação publicado na Vercel:
+O ConfereAí também possui um portal institucional e educativo publicado na Vercel:
 
 ```text
 https://confereai-site.vercel.app
 ```
 
-O site apresenta a extensão, seus recursos, metodologia, autores, política de privacidade e links úteis. Ele também aponta para o repositório do projeto e para a página oficial do ConfereAí na Mozilla Add-ons Store:
+O site apresenta a extensão, seus recursos, metodologia, origem acadêmica, evolução do projeto, autores, política de privacidade e links úteis. Ele também aponta para o repositório do projeto e para a página oficial do ConfereAí na Mozilla Add-ons Store:
 
 ```text
 https://addons.mozilla.org/en-US/firefox/addon/conferea%C3%AD/
@@ -291,6 +293,6 @@ Este projeto está licenciado sob a licença MIT. Consulte o arquivo `LICENSE` p
 - Savio Busana Beckhauser Junior
 - Carolina Jardim Ribeiro
 
-## Objetivo acadêmico
+## Origem acadêmica e evolução
 
-O ConfereAí foi desenvolvido como uma ferramenta de apoio à educação midiática. O foco é mostrar critérios transparentes de análise, uso responsável de IA e recomendação de checagem em fontes oficiais e jornalísticas confiáveis.
+O ConfereAí nasceu como um projeto acadêmico de educação midiática e está evoluindo para uma extensão real, mantida de forma independente. Essa origem orienta o projeto até hoje: explicar os critérios de análise, evitar promessas de verificação automática definitiva e incentivar checagem em fontes oficiais e jornalísticas confiáveis.
