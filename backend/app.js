@@ -5,12 +5,12 @@ const cors = require("cors");
 const { initializeDatabase, deleteHistory, getHistory, getTrustedSources, getStats } = require("./database");
 const { analyzeContent, getGeminiMode } = require("./analysisService");
 const { isGeminiEnabled } = require("./geminiService");
-const { getClientId, requireClientId } = require("./security");
+const { createCorsOptions, getClientId, requireClientId } = require("./security");
 
 const app = express();
 let initializationPromise = null;
 
-app.use(cors({ origin: true }));
+app.use(cors(createCorsOptions()));
 app.use(express.json({ limit: "1mb" }));
 
 app.get("/health", (request, response) => {

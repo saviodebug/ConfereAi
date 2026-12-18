@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { getClientId, isValidClientId, requireClientId } = require("../security");
+const { createCorsOptions, getClientId, isValidClientId, requireClientId } = require("../security");
 
 function fakeResponse() {
   return {
@@ -54,4 +54,28 @@ test("requireClientId deixa passar clientId válido", () => {
   });
 
   assert.equal(called, true);
+});
+
+function checkOrigin(options, origin) {
+  let result;
+  options.origin(origin, (error, allowed) => {
+    result = allowed;
+  });
+  return result;
+}
+
+test("CORS libera extensões e requisições sem Origin, mas não sites comuns", () => {
+  const options = createCorsOptions({});
+
+  assert.equal(checkOrigin(options, undefined), true);
+  assert.equal(checkOrigin(options, "chrome-extension://abcdefghijklmnopabcdefghijklmnop"), true);
+  assert.equal(checkOrigin(options, "moz-extension://3f1c2b9e-6d7a-4c1e-9f00-1a2b3c4d5e6f"), true);
+  assert.equal(checkOrigin(options, "https://site-qualquer.example"), false);
+});
+
+test("CORS aceita origens extras de ALLOWED_ORIGINS", () => {
+  const options = createCorsOptions({ ALLOWED_ORIGINS: "http://localhost:5173, https://painel.example" });
+
+  assert.equal(checkOrigin(options, "http://localhost:5173"), true);
+  assert.equal(checkOrigin(options, "https://painel.example"), true);
 });
