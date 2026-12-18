@@ -16,36 +16,46 @@ Copie `.env.example` para `.env`:
 copy .env.example .env
 ```
 
-Edite `.env`:
+O `.env.example` já vem pronto para desenvolvimento local: SQLite, sem Supabase e sem Gemini. Falta só gerar um `CLIENT_TOKEN_SECRET` próprio:
 
-```env
-PORT=3000
-USE_GEMINI=true
-USE_GEMINI_GROUNDING=false
-GEMINI_API_KEY=cole-sua-chave-aqui
-GEMINI_MODEL=gemini-flash-latest
-GEMINI_FALLBACK_MODEL=gemini-3.5-flash
-SUPABASE_URL=https://seu-projeto.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=cole-sua-chave-secreta-somente-no-backend
-HISTORY_RETENTION_DAYS=180
-ALLOWED_ORIGINS=
-RATE_LIMIT_ANALISAR_POR_MINUTO=10
-CLIENT_TOKEN_SECRET=
-ACEITAR_CLIENTID_LEGADO=1
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 ```
 
-`ALLOWED_ORIGINS` lista origens web extras para o CORS (as origens `chrome-extension://` e `moz-extension://` já são aceitas). `RATE_LIMIT_ANALISAR_POR_MINUTO` limita `POST /analisar` por IP; acima do limite a resposta é 429.
+| Variável | Uso |
+| --- | --- |
+| `PORT` | porta local (padrão 3000) |
+| `SQLITE_PATH` | arquivo do SQLite local; vazio = `backend/database.sqlite` |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | só em produção; com as duas preenchidas o backend usa o Supabase em vez do SQLite |
+| `USE_GEMINI`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `USE_GEMINI_GROUNDING` | Gemini opcional; sem chave, só regras locais |
+| `CLIENT_TOKEN_SECRET` | assina a credencial de cada instalação; sem ele `POST /registrar` responde 503 |
+| `ACEITAR_CLIENTID_LEGADO` | `1` aceita as versões até a 1.2.x durante a transição; `0` exige a credencial assinada |
+| `HISTORY_RETENTION_DAYS` | análises mais antigas são apagadas na inicialização (padrão 180) |
+| `ALLOWED_ORIGINS` | origens web extras para o CORS (as origens `chrome-extension://` e `moz-extension://` já são aceitas) |
+| `RATE_LIMIT_ANALISAR_POR_MINUTO` | limite de `POST /analisar` por IP; acima dele a resposta é 429 |
 
-`CLIENT_TOKEN_SECRET` assina a credencial de cada instalação (`POST /registrar` devolve `{ clientId, token }`). Histórico, estatísticas e limpeza exigem `Authorization: Bearer <token>`; o identificador sozinho não dá acesso. Use um segredo diferente em desenvolvimento e em produção: trocar o segredo invalida as credenciais emitidas, e a extensão se registra de novo (com identidade nova). `ACEITAR_CLIENTID_LEGADO=1` mantém, durante a transição, as versões até a 1.2.x, que mandam só o UUID; com `0`, só a credencial assinada vale.
+`CLIENT_TOKEN_SECRET` assina a credencial de cada instalação (`POST /registrar` devolve `{ clientId, token }`). Histórico, estatísticas e limpeza exigem `Authorization: Bearer <token>`; o identificador sozinho não dá acesso. Trocar o segredo invalida as credenciais emitidas, e a extensão se registra de novo (com identidade nova).
 
 O SQLite local usa o módulo `node:sqlite` (Node 22.5 ou mais novo).
 
-Para testar sem Gemini:
+## Desenvolvimento e produção
 
-```env
-USE_GEMINI=false
-GEMINI_API_KEY=
+Os dois ambientes usam o mesmo código; muda só a configuração.
+
+| | Desenvolvimento | Produção |
+| --- | --- | --- |
+| Backend | `npm run dev` nesta pasta, em `http://localhost:3000` | Vercel (projeto ligado à pasta `backend`) |
+| Banco | SQLite local (`SQLITE_PATH`) | Supabase |
+| Segredos | `.env` local, com `CLIENT_TOKEN_SECRET` e chave Gemini próprios | variáveis de ambiente da Vercel |
+| Extensão | `npm run package:dev:chrome` ou `package:dev:firefox` na raiz: gera `dist/confereai-dev-<navegador>/` (para carregar sem compactação) e o ZIP, com nome "ConfereAí Dev", ID próprio no Firefox e só o backend local | `npm run package:chrome` ou `package:firefox` |
+
+O pacote dev não conhece o endereço de produção, e o script recusa gerar um pacote dev apontando para ele. Para testar contra outro backend de desenvolvimento publicado (com Supabase e segredos próprios), use `-BackendUrl`:
+
+```powershell
+powershell -File scripts/package-extension.ps1 -Target chrome -Ambiente dev -BackendUrl https://seu-backend-de-teste.example
 ```
+
+Não preencha `SUPABASE_*` no `.env` local: o backend avisa na inicialização quando está usando Supabase fora da Vercel. Os testes (`npm test`) zeram Supabase e Gemini antes de carregar o `.env` e usam um SQLite temporário.
 
 ## Rodar
 
