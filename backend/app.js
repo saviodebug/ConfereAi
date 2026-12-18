@@ -43,14 +43,27 @@ app.get("/", (request, response) => {
   });
 });
 
+// Banco fora do ar não derruba a análise: /analisar e /registrar seguem
+// funcionando; histórico e estatísticas respondem 503 até o banco voltar.
 app.use(async (request, response, next) => {
   try {
     await ensureInitialized();
-    next();
   } catch (error) {
-    next(error);
+    console.error("Banco indisponível na inicialização:", error && (error.code || error.name || "erro"));
+    request.databaseUnavailable = true;
   }
+
+  next();
 });
+
+function requireDatabase(request, response, next) {
+  if (request.databaseUnavailable) {
+    response.status(503).json({ erro: "Histórico indisponível no momento. A análise continua funcionando." });
+    return;
+  }
+
+  next();
+}
 
 app.post("/registrar", registerRateLimit, (request, response) => {
   const registration = registerClient();
@@ -78,7 +91,7 @@ app.post("/analisar", analyzeRateLimit, async (request, response) => {
   }
 });
 
-app.get("/historico", requireInstallation, async (request, response) => {
+app.get("/historico", requireInstallation, requireDatabase, async (request, response) => {
   try {
     const rows = await getHistory(request.client.clientId);
     response.json(rows.map(normalizeHistoryRow));
@@ -88,7 +101,7 @@ app.get("/historico", requireInstallation, async (request, response) => {
   }
 });
 
-app.delete("/historico", requireInstallation, async (request, response) => {
+app.delete("/historico", requireInstallation, requireDatabase, async (request, response) => {
   try {
     response.json(await deleteHistory(request.client.clientId));
   } catch (error) {
@@ -106,7 +119,7 @@ app.get("/fontes", async (request, response) => {
   }
 });
 
-app.get("/estatisticas", requireInstallation, async (request, response) => {
+app.get("/estatisticas", requireInstallation, requireDatabase, async (request, response) => {
   try {
     response.json(await getStats(request.client.clientId));
   } catch (error) {
@@ -122,7 +135,11 @@ app.use((error, request, response, next) => {
 
 function ensureInitialized() {
   if (!initializationPromise) {
-    initializationPromise = initializeDatabase();
+    // Falha não fica guardada: a próxima requisição tenta de novo.
+    initializationPromise = initializeDatabase().catch((error) => {
+      initializationPromise = null;
+      throw error;
+    });
   }
 
   return initializationPromise;
