@@ -14,3 +14,7 @@ O texto da licença está em `LICENSE-Apache-2.0.txt`.
 Os arquivos minificados citam um `tesseract.min.js.LICENSE.txt` com os avisos
 das dependências embutidas no bundle; esse arquivo não veio junto na cópia
 original e deve ser recuperado do pacote `tesseract.js` da mesma versão.
+
+Modificação local: em `tesseract.min.js` e `worker.min.js`, o fallback que
+usava o construtor `Function` para obter o objeto global foi trocado por
+acesso direto a `globalThis`, exigência da revisão da Mozilla Add-ons.
