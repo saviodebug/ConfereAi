@@ -84,14 +84,25 @@ function capturePageData() {
   const date = findDate(article.text, article.element, structuredData, contextText);
   const canonicalUrl = getCanonicalUrl();
   const textParts = [subtitle, article.text].filter(Boolean);
+  const capturedText = textParts.join("\n\n").slice(0, MAX_CAPTURED_TEXT_LENGTH);
 
   return {
     titulo: title || "Título não encontrado",
     url: canonicalUrl || window.location.href,
-    texto: textParts.join("\n\n").slice(0, MAX_CAPTURED_TEXT_LENGTH),
+    texto: capturedText,
     metadadosTexto: contextText,
     autor: author,
-    data: date
+    data: date,
+    qualidadeCaptura: {
+      tipo: "pagina",
+      quantidadePalavras: countWords(capturedText),
+      quantidadeParagrafos: countParagraphs(capturedText),
+      encontrouArticle: article.encontrouArticle,
+      usouBodyComoFallback: article.usouBodyComoFallback,
+      possuiTitulo: Boolean(title && title !== "Título não encontrado"),
+      possuiAutor: Boolean(author),
+      possuiData: Boolean(date)
+    }
   };
 }
 
@@ -106,15 +117,22 @@ function extractArticle() {
     .sort((a, b) => b.score - a.score);
 
   if (candidates.length) {
+    const bestCandidate = candidates[0];
+    const usedBodyFallback = bestCandidate.element === document.body;
+
     return {
-      element: candidates[0].element,
-      text: candidates[0].text
+      element: bestCandidate.element,
+      text: bestCandidate.text,
+      encontrouArticle: !usedBodyFallback,
+      usouBodyComoFallback: usedBodyFallback
     };
   }
 
   return {
     element: document.body,
-    text: getArticleText(document.body)
+    text: getArticleText(document.body),
+    encontrouArticle: false,
+    usouBodyComoFallback: true
   };
 }
 
@@ -460,6 +478,17 @@ function normalizeText(value) {
     .replace(/\u00a0/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function countWords(text) {
+  return (String(text || "").match(/\b[\p{L}\p{N}][\p{L}\p{N}'-]*\b/gu) || []).length;
+}
+
+function countParagraphs(text) {
+  return String(text || "")
+    .split(/\n{2,}/)
+    .map((paragraph) => paragraph.trim())
+    .filter(Boolean).length;
 }
 
 function uniqueTexts(texts) {

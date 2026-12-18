@@ -15,6 +15,9 @@
   --high-bg: #fdeaea;
   --high-text: #8a1f1f;
   --high-border: #d85454;
+  --neutral-bg: #edf3fb;
+  --neutral-text: #30445f;
+  --neutral-border: #9fb1c8;
 }
 
 * {
@@ -307,6 +310,12 @@ pre {
   border-color: var(--high-border);
   background: var(--high-bg);
   color: var(--high-text);
+}
+
+.risk-neutral {
+  border-color: var(--neutral-border);
+  background: var(--neutral-bg);
+  color: var(--neutral-text);
 }
 
 .report {

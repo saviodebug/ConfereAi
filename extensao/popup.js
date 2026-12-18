@@ -114,8 +114,8 @@ async function analyzePrint() {
 
     ocrStatusMessage = "2/4 Extraindo texto do print com OCR...";
     setStatus(ocrStatusMessage);
-    const extractedText = await extractBestTextFromImage(file, preparedImage);
-    const cleanedText = extractedText.replace(/\s+/g, " ").trim();
+    const extraction = await extractBestTextFromImage(file, preparedImage);
+    const cleanedText = extraction.text.replace(/\s+/g, " ").trim();
 
     if (cleanedText.length < MIN_TEXT_LENGTH) {
       finishOperation("Não foi possível extrair texto suficiente do print. Tente uma imagem mais nítida.", "error");
@@ -129,6 +129,13 @@ async function analyzePrint() {
       url: "print enviado pelo usuário",
       texto: cleanedText,
       captureWarning: "",
+      captureType: "ocr",
+      ocrConfidence: extraction.confidence,
+      qualidadeCaptura: {
+        tipo: "ocr",
+        quantidadePalavras: countWords(cleanedText),
+        confiancaOcr: extraction.confidence
+      },
       autor: "",
       data: ""
     }));
@@ -165,7 +172,10 @@ async function sendToBackendAndRender(payload) {
   const result = await response.json();
   renderResult(payload, result);
   await loadHistoryAndStats();
-  finishOperation("Análise concluída.", "success");
+  finishOperation(
+    result.conclusiva === false ? "Captura insuficiente para classificar risco." : "Análise concluída.",
+    result.conclusiva === false ? "info" : "success"
+  );
 }
 
 async function checkBackendHealth() {
@@ -353,11 +363,14 @@ async function extractBestTextFromImage(originalImage, preparedImage) {
 async function extractTextFromImage(image) {
   const worker = await getOcrWorker();
   const result = await worker.recognize(image);
-  return result.data.text || "";
+  return {
+    text: result.data.text || "",
+    confidence: normalizeOcrConfidence(result.data.confidence)
+  };
 }
 
-function scoreOcrText(text) {
-  const cleanText = String(text || "").replace(/\s+/g, " ").trim();
+function scoreOcrText(extraction) {
+  const cleanText = String(extraction && extraction.text ? extraction.text : extraction || "").replace(/\s+/g, " ").trim();
   const letterCount = (cleanText.match(/[A-Za-zÀ-ÿ]/g) || []).length;
   const wordCount = (cleanText.match(/\b[A-Za-zÀ-ÿ]{3,}\b/g) || []).length;
   const replacementNoise = (cleanText.match(/[|_~^`{}[\]\\]/g) || []).length;
@@ -365,8 +378,8 @@ function scoreOcrText(text) {
   return letterCount + wordCount * 4 - replacementNoise * 6;
 }
 
-function isOcrTextGoodEnough(text) {
-  const cleanText = String(text || "").replace(/\s+/g, " ").trim();
+function isOcrTextGoodEnough(extraction) {
+  const cleanText = String(extraction && extraction.text ? extraction.text : extraction || "").replace(/\s+/g, " ").trim();
   const wordCount = (cleanText.match(/\b[A-Za-zÀ-ÿ]{3,}\b/g) || []).length;
 
   return cleanText.length >= MIN_TEXT_LENGTH &&
@@ -395,14 +408,19 @@ function handleOcrProgress(message) {
   }
 }
 
+function normalizeOcrConfidence(value) {
+  const confidence = Number(value);
+  return Number.isFinite(confidence) ? Math.round(confidence) : null;
+}
+
 function renderResult(pageData, result) {
   resultEl.classList.remove("hidden");
 
-  riskCard.classList.remove("risk-low", "risk-medium", "risk-high");
+  riskCard.classList.remove("risk-low", "risk-medium", "risk-high", "risk-neutral");
   riskCard.classList.add(getRiskClass(result.classificacao));
 
   classificationEl.textContent = result.classificacao || "-";
-  scoreEl.textContent = `Pontuação: ${result.pontuacao ?? "-"}`;
+  scoreEl.textContent = `Pontuação: ${formatScore(result.pontuacao, result.conclusiva)}`;
   modeEl.textContent = `Modo: ${result.modo || "regras locais"}`;
   geminiStatusEl.textContent = `Gemini: ${result.geminiStatus || "sem diagnóstico"}`;
   titleEl.textContent = pageData.titulo || "-";
@@ -450,7 +468,7 @@ function renderCriteria(criteria) {
     const row = document.createElement("tr");
     appendTableCell(row, criterion.criterio);
     appendTableCell(row, criterion.ativo ? "Aplicado" : "Não aplicado");
-    appendTableCell(row, criterion.pontos > 0 ? `+${criterion.pontos}` : criterion.pontos);
+    appendTableCell(row, formatCriterionPoints(criterion.pontos));
     criteriaEl.appendChild(row);
   });
 }
@@ -511,7 +529,7 @@ function renderHistory(items) {
 
     const meta = document.createElement("span");
     meta.className = "history-meta";
-    meta.textContent = `${item.classificacao || "Sem classificação"} | Pontuação: ${item.pontuacao ?? "-"} | ${formatHistoryDate(item.createdAt)}`;
+    meta.textContent = `${item.classificacao || "Sem classificação"} | Pontuação: ${formatScore(item.pontuacao)} | ${formatHistoryDate(item.createdAt)}`;
 
     li.append(title, meta);
     historyEl.appendChild(li);
@@ -520,7 +538,7 @@ function renderHistory(items) {
 
 function getCaptureWarning(pageData) {
   const text = String(pageData.texto || "").replace(/\s+/g, " ").trim();
-  const wordCount = text ? text.split(/\s+/).length : 0;
+  const wordCount = countWords(text);
 
   if (wordCount < 80) {
     return "A extensão encontrou pouco texto da notícia. Tente abrir a matéria completa antes de analisar.";
@@ -643,7 +661,7 @@ function buildPlainReport(report) {
     `Autor: ${result.autor || payload.autor || "-"}`,
     `Data: ${result.data || payload.data || "-"}`,
     `Classificação: ${result.classificacao}`,
-    `Pontuação: ${result.pontuacao}`,
+    `Pontuação: ${formatScore(result.pontuacao, result.conclusiva)}`,
     `Modo: ${result.modo}`,
     `Gemini: ${result.geminiStatus || "-"}`,
     "",
@@ -706,7 +724,31 @@ function getRiskClass(classificacao) {
     return "risk-medium";
   }
 
-  return "risk-low";
+  if (value.includes("baixo")) {
+    return "risk-low";
+  }
+
+  return "risk-neutral";
+}
+
+function countWords(text) {
+  return (String(text || "").match(/\b[\p{L}\p{N}][\p{L}\p{N}'-]*\b/gu) || []).length;
+}
+
+function formatScore(score, conclusiva = true) {
+  if (conclusiva === false || score === null || score === undefined) {
+    return "não conclusiva";
+  }
+
+  return score;
+}
+
+function formatCriterionPoints(points) {
+  if (points === null || points === undefined) {
+    return "não conclusivo";
+  }
+
+  return points > 0 ? `+${points}` : points;
 }
 
 function setLoading(button, isLoading, loadingText, idleText) {

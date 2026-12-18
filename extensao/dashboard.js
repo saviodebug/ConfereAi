@@ -119,7 +119,7 @@ function renderHistory(history) {
     const score = document.createElement("p");
     const classification = document.createElement("strong");
     classification.textContent = analysis.classificacao || "";
-    score.append(classification, ` | Pontuação: ${analysis.pontuacao ?? "-"}`);
+    score.append(classification, ` | Pontuação: ${formatScore(analysis.pontuacao)}`);
 
     summaryContent.append(title, meta, score);
     summary.appendChild(summaryContent);
@@ -195,8 +195,24 @@ function appendListDetail(parent, label, items, formatter) {
 }
 
 function formatCriterion(criterion) {
-  const points = criterion.pontos > 0 ? `+${criterion.pontos}` : criterion.pontos;
+  const points = formatCriterionPoints(criterion.pontos);
   return `${criterion.criterio}: ${criterion.ativo ? "aplicado" : "não aplicado"} (${points})`;
+}
+
+function formatScore(score) {
+  if (score === null || score === undefined) {
+    return "não conclusiva";
+  }
+
+  return score;
+}
+
+function formatCriterionPoints(points) {
+  if (points === null || points === undefined) {
+    return "não conclusivo";
+  }
+
+  return points > 0 ? `+${points}` : points;
 }
 
 function createStat(value, label) {
