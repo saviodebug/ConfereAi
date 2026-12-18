@@ -42,17 +42,5 @@
     "https://confereaiextensao.vercel.app/*",
     "http://localhost:3000/*",
     "http://127.0.0.1:3000/*"
-  ],
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "vendor/tesseract/*",
-        "vendor/tesseract/core/*",
-        "vendor/tesseract/lang-data/*"
-      ],
-      "matches": [
-        "<all_urls>"
-      ]
-    }
   ]
 }
