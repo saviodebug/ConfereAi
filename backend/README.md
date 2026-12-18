@@ -30,9 +30,15 @@ SUPABASE_SERVICE_ROLE_KEY=cole-sua-chave-secreta-somente-no-backend
 HISTORY_RETENTION_DAYS=180
 ALLOWED_ORIGINS=
 RATE_LIMIT_ANALISAR_POR_MINUTO=10
+CLIENT_TOKEN_SECRET=
+ACEITAR_CLIENTID_LEGADO=1
 ```
 
 `ALLOWED_ORIGINS` lista origens web extras para o CORS (as origens `chrome-extension://` e `moz-extension://` já são aceitas). `RATE_LIMIT_ANALISAR_POR_MINUTO` limita `POST /analisar` por IP; acima do limite a resposta é 429.
+
+`CLIENT_TOKEN_SECRET` assina a credencial de cada instalação (`POST /registrar` devolve `{ clientId, token }`). Histórico, estatísticas e limpeza exigem `Authorization: Bearer <token>`; o identificador sozinho não dá acesso. Use um segredo diferente em desenvolvimento e em produção: trocar o segredo invalida as credenciais emitidas, e a extensão se registra de novo (com identidade nova). `ACEITAR_CLIENTID_LEGADO=1` mantém, durante a transição, as versões até a 1.2.x, que mandam só o UUID; com `0`, só a credencial assinada vale.
+
+O SQLite local usa o módulo `node:sqlite` (Node 22.5 ou mais novo).
 
 Para testar sem Gemini:
 

@@ -5,13 +5,18 @@ const cors = require("cors");
 const { initializeDatabase, deleteHistory, getHistory, getTrustedSources, getStats } = require("./database");
 const { analyzeContent, getGeminiMode } = require("./analysisService");
 const { isGeminiEnabled } = require("./geminiService");
-const { createCorsOptions, createRateLimiter, getClientId, requireClientId } = require("./security");
+const { createCorsOptions, createRateLimiter, registerClient, requireClient, resolveClient } = require("./security");
 
 const app = express();
 let initializationPromise = null;
 const analyzeRateLimit = createRateLimiter({
   max: Number(process.env.RATE_LIMIT_ANALISAR_POR_MINUTO) || 10
 });
+const registerRateLimit = createRateLimiter({
+  max: 5,
+  message: "Muitos registros em pouco tempo. Tente novamente em instantes."
+});
+const requireInstallation = requireClient();
 
 if (process.env.VERCEL) {
   app.set("trust proxy", 1);
@@ -47,9 +52,22 @@ app.use(async (request, response, next) => {
   }
 });
 
+app.post("/registrar", registerRateLimit, (request, response) => {
+  const registration = registerClient(request);
+
+  if (!registration) {
+    response.status(503).json({ erro: "Registro indisponível no momento." });
+    return;
+  }
+
+  response.json(registration);
+});
+
 app.post("/analisar", analyzeRateLimit, async (request, response) => {
   try {
-    const result = await analyzeContent(request.body || {});
+    // O dono da análise vem da credencial, nunca do corpo do pedido.
+    const client = resolveClient(request);
+    const result = await analyzeContent({ ...(request.body || {}), clientId: client ? client.clientId : "", client_id: "" });
     response.json(result);
   } catch (error) {
     console.error("Erro ao analisar conteúdo:", error);
@@ -60,9 +78,9 @@ app.post("/analisar", analyzeRateLimit, async (request, response) => {
   }
 });
 
-app.get("/historico", requireClientId, async (request, response) => {
+app.get("/historico", requireInstallation, async (request, response) => {
   try {
-    const rows = await getHistory(getClientId(request));
+    const rows = await getHistory(request.client.clientId);
     response.json(rows.map(normalizeHistoryRow));
   } catch (error) {
     console.error("Erro ao consultar histórico:", error);
@@ -70,9 +88,9 @@ app.get("/historico", requireClientId, async (request, response) => {
   }
 });
 
-app.delete("/historico", requireClientId, async (request, response) => {
+app.delete("/historico", requireInstallation, async (request, response) => {
   try {
-    response.json(await deleteHistory(getClientId(request)));
+    response.json(await deleteHistory(request.client.clientId));
   } catch (error) {
     console.error("Erro ao limpar histórico:", error);
     response.status(500).json({ erro: "Não foi possível limpar o histórico." });
@@ -88,9 +106,9 @@ app.get("/fontes", async (request, response) => {
   }
 });
 
-app.get("/estatisticas", requireClientId, async (request, response) => {
+app.get("/estatisticas", requireInstallation, async (request, response) => {
   try {
-    response.json(await getStats(getClientId(request)));
+    response.json(await getStats(request.client.clientId));
   } catch (error) {
     console.error("Erro ao consultar estatísticas:", error);
     response.status(500).json({ erro: "Não foi possível consultar as estatísticas." });

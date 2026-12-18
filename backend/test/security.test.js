@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createCorsOptions, createRateLimiter, getClientId, isValidClientId, requireClientId } = require("../security");
+const { createCorsOptions, createRateLimiter, isLegacyClientId, issueClientToken, registerClient, requireClient, resolveClient, verifyClientToken } = require("../security");
 
 function fakeResponse() {
   return {
@@ -22,38 +22,53 @@ function fakeResponse() {
   };
 }
 
-test("getClientId lê query ou cabeçalho", () => {
-  assert.equal(getClientId({ query: { clientId: "abc12345" }, headers: {} }), "abc12345");
-  assert.equal(getClientId({ query: {}, headers: { "x-confereai-client-id": "dev-abc12345" } }), "dev-abc12345");
+const SECRET = "segredo-de-teste-nao-e-de-producao";
+
+test("token emitido é aceito e o identificador sozinho não", () => {
+  const { clientId, token } = issueClientToken(SECRET);
+  assert.match(clientId, /^[A-Za-z0-9_-]{24}$/);
+  assert.equal(verifyClientToken(token, SECRET), clientId);
+  assert.equal(verifyClientToken(clientId, SECRET), null);
+  assert.equal(verifyClientToken(token, "outro-segredo"), null);
+  assert.equal(verifyClientToken(token.slice(0, -1) + (token.endsWith("A") ? "B" : "A"), SECRET), null);
+  assert.equal(verifyClientToken(`v1.outro-id-qualquer-aqui-123.${token.split(".")[2]}`, SECRET), null);
 });
 
-test("isValidClientId aceita UUID e rejeita vazio ou caracteres estranhos", () => {
-  assert.equal(isValidClientId("3f1c2b9e-6d7a-4c1e-9f00-1a2b3c4d5e6f"), true);
-  assert.equal(isValidClientId(""), false);
-  assert.equal(isValidClientId("curto"), false);
-  assert.equal(isValidClientId("abc12345' OR 1=1"), false);
+test("resolveClient: token válido, token inválido sem recuo e modo antigo só com UUID v4", () => {
+  const env = { CLIENT_TOKEN_SECRET: SECRET };
+  const { clientId, token } = issueClientToken(SECRET);
+  const uuid = "3f1c2b9e-6d7a-4c1e-9f00-1a2b3c4d5e6f";
+
+  assert.deepEqual(resolveClient({ headers: { authorization: `Bearer ${token}` } }, env), { clientId, via: "token" });
+  assert.equal(resolveClient({ headers: { authorization: "Bearer v1.falso.falso", "x-confereai-client-id": uuid } }, env), null);
+  assert.deepEqual(resolveClient({ headers: { "x-confereai-client-id": uuid.toUpperCase() } }, env), { clientId: uuid, via: "legado" });
+  assert.equal(resolveClient({ headers: { "x-confereai-client-id": "1734480000000-0.123456789" } }, env), null);
+  assert.equal(resolveClient({ headers: {}, query: { clientId: uuid } }, env), null);
+  assert.equal(resolveClient({ headers: { "x-confereai-client-id": uuid } }, { ...env, ACEITAR_CLIENTID_LEGADO: "0" }), null);
 });
 
-test("requireClientId bloqueia consulta de histórico sem clientId", () => {
+test("requireClient responde 401 sem credencial e guarda o cliente no pedido", () => {
+  const middleware = requireClient({ CLIENT_TOKEN_SECRET: SECRET });
   const response = fakeResponse();
   let called = false;
-
-  requireClientId({ query: {}, headers: {} }, response, () => {
-    called = true;
-  });
-
+  middleware({ headers: {} }, response, () => { called = true; });
+  assert.equal(response.statusCode, 401);
   assert.equal(called, false);
-  assert.equal(response.statusCode, 400);
+
+  const { clientId, token } = issueClientToken(SECRET);
+  const request = { headers: { authorization: `Bearer ${token}` } };
+  middleware(request, fakeResponse(), () => { called = true; });
+  assert.equal(called, true);
+  assert.equal(request.client.clientId, clientId);
 });
 
-test("requireClientId deixa passar clientId válido", () => {
-  let called = false;
-
-  requireClientId({ query: { clientId: "3f1c2b9e-6d7a-4c1e" }, headers: {} }, fakeResponse(), () => {
-    called = true;
-  });
-
-  assert.equal(called, true);
+test("registerClient migra UUID antigo só durante a transição e exige segredo", () => {
+  const uuid = "3f1c2b9e-6d7a-4c1e-9f00-1a2b3c4d5e6f";
+  assert.equal(registerClient({ body: {} }, {}), null);
+  assert.equal(registerClient({ body: { legado: uuid } }, { CLIENT_TOKEN_SECRET: SECRET }).clientId, uuid);
+  assert.notEqual(registerClient({ body: { legado: uuid } }, { CLIENT_TOKEN_SECRET: SECRET, ACEITAR_CLIENTID_LEGADO: "0" }).clientId, uuid);
+  assert.notEqual(registerClient({ body: { legado: "fraco-123456" } }, { CLIENT_TOKEN_SECRET: SECRET }).clientId, "fraco-123456");
+  assert.equal(isLegacyClientId(uuid), true);
 });
 
 function checkOrigin(options, origin) {

@@ -68,6 +68,8 @@ Variáveis em `backend/.env.example`:
 | `HISTORY_RETENTION_DAYS` | análises mais antigas são apagadas na inicialização (padrão 180) |
 | `ALLOWED_ORIGINS` | origens web extras liberadas no CORS, separadas por vírgula (as da extensão já são aceitas) |
 | `RATE_LIMIT_ANALISAR_POR_MINUTO` | limite de `POST /analisar` por IP (padrão 10, contado por instância) |
+| `CLIENT_TOKEN_SECRET` | assina a credencial de cada instalação; um valor por ambiente |
+| `ACEITAR_CLIENTID_LEGADO` | `1` aceita as versões antigas durante a transição; `0` exige a credencial assinada |
 
 O schema das tabelas do Supabase (`analises`, `fontes_confiaveis`, `palavras_chave`) não está versionado; em SQLite elas são criadas automaticamente.
 
