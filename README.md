@@ -1,298 +1,96 @@
 # ConfereAí
 
-ConfereAí é uma extensão para navegadores compatíveis com Manifest V3, criada para apoiar a análise de sinais de risco em notícias e prints sobre temas políticos e eleitorais.
+<img src="extensao/assets/logo-geral.png" alt="Logo do ConfereAí" width="160">
 
-A ferramenta não determina se uma notícia é verdadeira ou falsa. Ela aponta sinais de baixo, médio ou alto risco e recomenda verificação em fontes confiáveis.
+Extensão de navegador (Manifest V3) que aponta sinais de risco em notícias, postagens e prints sobre política e eleições. Ela não diz se um conteúdo é verdadeiro ou falso: soma critérios explícitos (autoria, data, fonte oficial, linguagem alarmista etc.), mostra a pontuação e sugere onde conferir.
 
-O projeto nasceu em contexto acadêmico, no curso de Ciência da Computação da Univali, e segue evoluindo como uma extensão independente de apoio à educação midiática. A origem acadêmica continua fazendo parte da identidade do ConfereAí: critérios transparentes, uso responsável de IA e foco em leitura crítica antes do compartilhamento.
+O projeto começou como trabalho acadêmico no curso de Ciência da Computação da Univali e continua sendo mantido de forma independente. Está publicado na [Mozilla Add-ons](https://addons.mozilla.org/en-US/firefox/addon/conferea%C3%AD/).
 
-## Como funciona
+## O que faz
 
-A extensão coleta o conteúdo da página atual ou de prints enviados pelo usuário e envia para uma API hospedada na Vercel. O backend aplica regras locais transparentes, consulta palavras-chave eleitorais, salva o histórico no Supabase e, quando configurado, usa Gemini para triagem de escopo, apoio na extração de metadados e análise complementar.
+- Captura a página aberta: título, URL canônica, autor, data e texto do artigo (com descarte de menus, rodapés e formulários).
+- Lê prints com OCR local (Tesseract.js empacotado na extensão); a imagem pode ser escolhida ou colada com `Ctrl+V`.
+- Envia o texto ao backend, que:
+  - aplica regras locais de pontuação (0 a 2 baixo, 3 a 6 médio, 7 ou mais alto risco);
+  - procura palavras-chave eleitorais cadastradas no banco;
+  - opcionalmente usa o Gemini para triagem de escopo (descarta conteúdo sem relação cívica), extração de autor/data quando a página não expõe esses dados e um comentário complementar.
+- Mostra sinais encontrados, critérios aplicados, fontes oficiais sugeridas e o texto capturado (para diagnóstico).
+- Guarda histórico e estatísticas por instalação, com dashboard, limpeza de histórico e exportação do relatório em texto ou HTML.
+
+A classificação vem sempre das regras locais; o Gemini só complementa a explicação e decide se o conteúdo está fora do escopo.
+
+## Arquitetura
 
 ```text
-Extensão em navegador compatível com Manifest V3
-        ↓
-API Node.js na Vercel
-        ↓
-Supabase/Postgres
-        ↓
-Gemini API opcional
+extensao/ (popup, dashboard, content script, OCR local)
+    │  HTTPS, JSON
+    ▼
+backend/ (Express; roda como função na Vercel ou com node server.js)
+    ├── rulesService.js     regras e pontuação
+    ├── keywordService.js   palavras-chave do banco
+    ├── geminiService.js    triagem, metadados e análise complementar (opcional)
+    └── database.js         Supabase em produção, SQLite em desenvolvimento
 ```
 
-A classificação principal sempre vem das regras locais. A IA não substitui os critérios de pontuação e não deve ser tratada como verificação definitiva.
+Rotas: `GET /health`, `POST /analisar`, `GET /fontes`, `GET|DELETE /historico?clientId=...`, `GET /estatisticas?clientId=...`.
 
-## Tecnologias utilizadas
+O histórico é separado por um `clientId` aleatório gerado na instalação. Ele não é autenticação: quem souber o identificador consegue ler e apagar aquele histórico. As rotas de histórico e estatísticas recusam pedidos sem `clientId`.
 
-O projeto é dividido em três partes principais: extensão, backend e serviços externos usados para armazenamento e análise complementar.
+## Tecnologias
 
-| Extensão | Backend/API | Dados e IA |
-| --- | --- | --- |
-| Manifest V3 | Node.js | Supabase/Postgres |
-| HTML, CSS e JavaScript | Express | Gemini API opcional |
-| Tesseract.js para OCR local | Vercel | Palavras-chave eleitorais |
-| Compatibilidade Chrome, Brave, Edge e Firefox | Regras locais de pontuação | Fontes confiáveis |
-
-## Recursos
-
-- Análise da página atual aberta no navegador.
-- Captura estruturada de notícias, priorizando título, subtítulo, URL canônica, autor, data e texto do artigo.
-- Análise de prints/imagens com OCR local usando Tesseract.js.
-- Suporte a colar print com `Ctrl+V`.
-- Classificação por risco: baixo, médio ou alto.
-- Pontuação baseada em critérios visíveis.
-- Lista de sinais encontrados.
-- Palavras-chave eleitorais detectadas.
-- Fontes confiáveis sugeridas.
-- Análise complementar da IA, quando disponível.
-- Histórico recente separado por instalação da extensão.
-- Dashboard com histórico, estatísticas e fontes.
-- Limpeza do histórico da instalação atual.
-- Painel de diagnóstico com o texto capturado antes da análise.
-- Botão para copiar relatório.
-- Geração de relatório HTML para impressão ou PDF.
+Extensão: JavaScript sem framework, Manifest V3, Tesseract.js 7 (ver `extensao/vendor/tesseract/NOTICE.md`). Backend: Node.js, Express 4, `@google/genai`, `@supabase/supabase-js`, `sqlite3` para uso local. Testes com `node:test`.
 
 ## Instalação da extensão
 
-A mesma pasta `extensao/` pode ser carregada em Chrome, Brave, Edge e Firefox.
+- Firefox: pela [Mozilla Add-ons](https://addons.mozilla.org/en-US/firefox/addon/conferea%C3%AD/), ou em `about:debugging#/runtime/this-firefox` > "Carregar extensão temporária" > `extensao/manifest.json`.
+- Chrome, Edge ou Brave: `chrome://extensions` > modo de desenvolvedor > "Carregar sem compactação" > pasta `extensao/`.
 
-### Mozilla Add-ons Store
+Os endereços do backend ficam em `extensao/config.js` (e em `host_permissions` no `manifest.json`). Por padrão a extensão usa a API publicada na Vercel e, se ela não responder, tenta `localhost:3000`.
 
-A extensão também está publicada oficialmente na loja de extensões do Firefox:
-
-```text
-https://addons.mozilla.org/en-US/firefox/addon/conferea%C3%AD/
-```
-
-Essa é a forma mais simples de instalar no Firefox sem carregar a extensão manualmente em modo temporário.
-
-### Chrome, Brave ou Edge
-
-1. Baixe ou clone este repositório.
-2. Abra `chrome://extensions/` ou `brave://extensions/`.
-3. Ative o modo de desenvolvedor.
-4. Clique em `Carregar sem compactação` ou `Load unpacked`.
-5. Selecione a pasta:
-
-```text
-extensao/
-```
-
-### Firefox
-
-Use a página da Mozilla Add-ons Store para instalar diretamente no Firefox:
-
-```text
-https://addons.mozilla.org/en-US/firefox/addon/conferea%C3%AD/
-```
-
-Para testar uma versão local do código:
-
-1. Baixe ou clone este repositório.
-2. Abra `about:debugging#/runtime/this-firefox`.
-3. Clique em `Carregar extensão temporária`.
-4. Selecione o arquivo:
-
-```text
-extensao/manifest.json
-```
-
-Depois disso, abra uma notícia, post ou página de interesse e clique no ícone da extensão.
-
-## Backend público
-
-A extensão está configurada para usar a API:
-
-```text
-https://confereaiextensao.vercel.app
-```
-
-Endpoint de teste:
-
-```text
-https://confereaiextensao.vercel.app/health
-```
-
-Resposta esperada:
-
-```json
-{
-  "status": "ok",
-  "geminiConfigurado": true,
-  "modo": "regras + Gemini",
-  "banco": "supabase",
-  "supabaseConfigurado": true
-}
-```
-
-## Site do projeto
-
-O ConfereAí também possui um portal institucional e educativo publicado na Vercel:
-
-```text
-https://confereai-site.vercel.app
-```
-
-O site apresenta a extensão, seus recursos, metodologia, origem acadêmica, evolução do projeto, autores, política de privacidade e links úteis. Ele também aponta para o repositório do projeto e para a página oficial do ConfereAí na Mozilla Add-ons Store:
-
-```text
-https://addons.mozilla.org/en-US/firefox/addon/conferea%C3%AD/
-```
-
-## Histórico por instalação
-
-Cada instalação da extensão gera um `clientId` local e envia esse identificador ao backend. Com isso, o histórico e as estatísticas são filtrados por instalação.
-
-Isso significa que usuários diferentes usam o mesmo backend, mas não veem o histórico uns dos outros. Se a extensão for reinstalada ou os dados locais forem apagados, um novo `clientId` será criado.
-
-O histórico pode ser limpo pelo popup ou pelo dashboard. O backend também remove análises antigas automaticamente conforme `HISTORY_RETENTION_DAYS`, com padrão de 180 dias.
-
-## Critérios de análise
-
-As regras locais observam sinais como:
-
-- ausência de autor;
-- ausência de data;
-- linguagem alarmista;
-- pedido de compartilhamento rápido;
-- alegações graves sobre fraude eleitoral sem fonte oficial;
-- ausência de fonte oficial;
-- muitos termos em caixa alta;
-- aparência suspeita da URL;
-- presença de domínio jornalístico ou institucional conhecido;
-- citação de fonte oficial;
-- autor e data encontrados.
-
-Pontuação:
-
-- `0 a 2`: baixo risco;
-- `3 a 6`: médio risco;
-- `7 ou mais`: alto risco.
-
-## Privacidade e segurança
-
-- A chave Gemini fica somente no backend, em variáveis de ambiente da Vercel.
-- A chave Supabase usada pelo backend também não fica na extensão.
-- A extensão não contém chaves privadas.
-- O OCR roda localmente dentro da extensão antes do texto ser enviado para análise.
-- O histórico é separado por `clientId`, não por login.
-- Arquivos locais como `.env`, bancos SQLite, `.idea/` e `contexto-atualizado.txt` são ignorados pelo Git.
-
-## Estrutura do projeto
-
-```text
-confereai/
-├── extensao/
-│   ├── manifest.json
-│   ├── popup.html
-│   ├── popup.css
-│   ├── popup.js
-│   ├── browser-compat.js
-│   ├── content.js
-│   ├── dashboard.html
-│   ├── dashboard.css
-│   ├── dashboard.js
-│   ├── assets/
-│   ├── icons/
-│   └── vendor/tesseract/
-├── backend/
-│   ├── api/index.js
-│   ├── app.js
-│   ├── server.js
-│   ├── database.js
-│   ├── rulesService.js
-│   ├── keywordService.js
-│   ├── geminiService.js
-│   ├── analysisService.js
-│   ├── package.json
-│   ├── vercel.json
-│   └── .env.example
-└── README.md
-```
-
-## Desenvolvimento local
-
-Para rodar o backend localmente:
+## Backend local
 
 ```bash
 cd backend
-npm install
-npm run dev
-```
-
-O backend local roda em:
-
-```text
-http://localhost:3000
-```
-
-Teste:
-
-```text
-http://localhost:3000/health
-```
-
-Quando as variáveis do Supabase não estão configuradas, o backend usa SQLite local para desenvolvimento.
-
-Para rodar os testes do backend:
-
-```bash
-cd backend
+npm ci
+cp .env.example .env   # preencha só o que for usar
+npm run dev            # http://localhost:3000
 npm test
 ```
 
-Para gerar ZIPs da extensão em `dist/`:
+Sem `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`, o backend cria um `database.sqlite` local. Sem `GEMINI_API_KEY` (ou com `USE_GEMINI=false`), roda só com as regras.
+
+Variáveis em `backend/.env.example`:
+
+| Variável | Uso |
+| --- | --- |
+| `GEMINI_API_KEY`, `USE_GEMINI`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL` | Gemini opcional |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | banco em produção; a chave service_role fica só no servidor |
+| `HISTORY_RETENTION_DAYS` | análises mais antigas são apagadas na inicialização (padrão 180) |
+| `ALLOWED_ORIGINS` | origens web extras liberadas no CORS, separadas por vírgula (as da extensão já são aceitas) |
+| `RATE_LIMIT_ANALISAR_POR_MINUTO` | limite de `POST /analisar` por IP (padrão 10, contado por instância) |
+
+O schema das tabelas do Supabase (`analises`, `fontes_confiaveis`, `palavras_chave`) não está versionado; em SQLite elas são criadas automaticamente.
+
+## Empacotamento
 
 ```bash
 npm run package:chrome
 npm run package:firefox
 ```
 
-## Variáveis de ambiente
-
-No backend, use `.env.example` como modelo:
-
-```env
-PORT=3000
-USE_GEMINI=true
-USE_GEMINI_GROUNDING=false
-GEMINI_API_KEY=cole-sua-chave-aqui
-GEMINI_MODEL=gemini-flash-latest
-GEMINI_FALLBACK_MODEL=gemini-3.5-flash
-SUPABASE_URL=https://seu-projeto.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=cole-sua-chave-secreta-somente-no-backend
-HISTORY_RETENTION_DAYS=180
-```
-
-Nunca envie `.env`, chaves Gemini ou chaves secretas Supabase para o GitHub.
-
-## Rotas da API
-
-- `GET /health`
-- `POST /analisar`
-- `GET /historico?clientId=...`
-- `DELETE /historico?clientId=...`
-- `GET /fontes`
-- `GET /estatisticas?clientId=...`
+Os scripts usam PowerShell (`scripts/package-extension.ps1`) e geram o ZIP de `extensao/` em `dist/`.
 
 ## Limitações
 
-- A ferramenta não comprova verdade ou falsidade.
-- Pode haver falsos positivos e falsos negativos.
-- A captura da página depende da estrutura do site.
-- O OCR pode errar em imagens borradas, cortadas ou com texto pequeno.
-- A IA pode falhar, ficar indisponível ou interpretar contexto de forma incorreta.
-- O `clientId` separa histórico por instalação, mas não é autenticação de usuário.
+- Regras baseadas em termos e estrutura da página geram falsos positivos e falsos negativos.
+- A captura depende do HTML do site; páginas com conteúdo dinâmico ou paywall podem chegar incompletas.
+- OCR erra em imagens pequenas, borradas ou cortadas.
+- O Gemini pode falhar ou interpretar mal; nesse caso a análise segue só com as regras.
 
-## Licença
+## Privacidade
 
-Este projeto está licenciado sob a licença MIT. Consulte o arquivo `LICENSE` para ver os termos de uso, cópia, modificação e distribuição.
+O que é enviado e guardado está descrito em [PRIVACY.md](PRIVACY.md).
 
-## Autores
+## Autores e licença
 
-- Savio Busana Beckhauser Junior
-- Carolina Jardim Ribeiro
-
-## Origem acadêmica e evolução
-
-O ConfereAí nasceu como um projeto acadêmico de educação midiática e está evoluindo para uma extensão real, mantida de forma independente. Essa origem orienta o projeto até hoje: explicar os critérios de análise, evitar promessas de verificação automática definitiva e incentivar checagem em fontes oficiais e jornalísticas confiáveis.
+Savio Busana Beckhauser Junior e Carolina Jardim Ribeiro. Código sob licença MIT ([LICENSE](LICENSE)); os arquivos do Tesseract.js em `extensao/vendor/tesseract/` seguem a licença Apache-2.0.

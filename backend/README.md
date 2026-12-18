@@ -5,7 +5,7 @@ Backend em Node.js para receber dados da extensão, aplicar regras locais, consu
 ## Instalação
 
 ```bash
-npm install
+npm ci
 ```
 
 ## Configuração
@@ -28,7 +28,11 @@ GEMINI_FALLBACK_MODEL=gemini-3.5-flash
 SUPABASE_URL=https://seu-projeto.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=cole-sua-chave-secreta-somente-no-backend
 HISTORY_RETENTION_DAYS=180
+ALLOWED_ORIGINS=
+RATE_LIMIT_ANALISAR_POR_MINUTO=10
 ```
+
+`ALLOWED_ORIGINS` lista origens web extras para o CORS (as origens `chrome-extension://` e `moz-extension://` já são aceitas). `RATE_LIMIT_ANALISAR_POR_MINUTO` limita `POST /analisar` por IP; acima do limite a resposta é 429.
 
 Para testar sem Gemini:
 
@@ -66,7 +70,7 @@ npm test
 
 O resultado de `POST /analisar` inclui critérios detalhados, fontes sugeridas, triagem de escopo, metadados encontrados e diagnóstico de uso da Gemini. A triagem de escopo e a análise complementar são feitas em uma única chamada Gemini sempre que possível.
 
-O histórico é separado por `clientId` e pode ser limpo por instalação com `DELETE /historico?clientId=...`. Análises antigas também são removidas conforme `HISTORY_RETENTION_DAYS`, com padrão de 180 dias.
+O histórico é separado por `clientId`, obrigatório em `/historico` e `/estatisticas` (sem ele a resposta é 400), e pode ser limpo por instalação com `DELETE /historico?clientId=...`. Análises antigas também são removidas conforme `HISTORY_RETENTION_DAYS`, com padrão de 180 dias.
 
 ## Segurança da chave
 
