@@ -1,7 +1,7 @@
 const path = require("path");
 const { createClient } = require("@supabase/supabase-js");
 
-const databasePath = path.join(__dirname, "database.sqlite");
+const databasePath = process.env.SQLITE_PATH || path.join(__dirname, "database.sqlite");
 const useSupabase = Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
 const supabase = useSupabase
   ? createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY)
@@ -10,7 +10,7 @@ const db = useSupabase
   ? null
   : process.env.VERCEL
     ? null
-    : new (require("sqlite3").verbose().Database)(databasePath);
+    : new (require("node:sqlite").DatabaseSync)(databasePath); // SQLite embutido no Node 22.5+, só para desenvolvimento local
 
 const trustedSourcesSeed = [
   ["TSE", "https://www.tse.jus.br/", "fonte oficial"],
@@ -49,30 +49,13 @@ const keywordSeed = [
 ];
 const DEFAULT_HISTORY_RETENTION_DAYS = 180;
 
-function run(sql, params = []) {
-  return new Promise((resolve, reject) => {
-    db.run(sql, params, function onRun(error) {
-      if (error) {
-        reject(error);
-        return;
-      }
-
-      resolve({ id: this.lastID, changes: this.changes });
-    });
-  });
+async function run(sql, params = []) {
+  const result = db.prepare(sql).run(...params);
+  return { id: Number(result.lastInsertRowid), changes: Number(result.changes) };
 }
 
-function all(sql, params = []) {
-  return new Promise((resolve, reject) => {
-    db.all(sql, params, (error, rows) => {
-      if (error) {
-        reject(error);
-        return;
-      }
-
-      resolve(rows);
-    });
-  });
+async function all(sql, params = []) {
+  return db.prepare(sql).all(...params).map((row) => ({ ...row }));
 }
 
 async function initializeDatabase() {
