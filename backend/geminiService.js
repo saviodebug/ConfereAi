@@ -28,15 +28,20 @@ async function analyzeWithGemini({ titulo, url, texto, sinaisLocais, palavrasCha
   const currentDate = getCurrentDatePtBr();
 
   const prompt = `
-Você é um assistente de apoio à análise de confiabilidade de notícias eleitorais.
+Você é um assistente de apoio à análise de confiabilidade de notícias, postagens e prints.
 Data atual de referência para esta análise: ${currentDate}.
-Analise o conteúdo abaixo e identifique sinais de risco de desinformação.
+Sua tarefa é dar um parecer de risco de falsidade ou desinformação aparente, não resumir a notícia.
+Não reconte os fatos principais da notícia, exceto quando for indispensável para justificar o parecer.
 Não afirme que a notícia é falsa ou verdadeira.
 Não dê julgamento absoluto.
-Aponte apenas indícios, como ausência de fonte, linguagem alarmista, falta de autoria, ausência de data, alegações graves sem comprovação e necessidade de checagem em fontes oficiais.
+Aponte se o conteúdo parece ter risco baixo, médio ou alto de ser enganoso com base apenas nos sinais disponíveis.
+Considere como sinais que reduzem risco: veículo jornalístico conhecido, autoria identificada, data explícita, tom factual, menção a investigação, decisão judicial, documento, órgão público, fonte oficial ou direito de resposta.
+Considere como sinais que aumentam risco: ausência de autor, ausência de data, linguagem alarmista, pedido de compartilhamento rápido, alegação grave sem fonte, promessa de revelação escondida, print sem origem, URL suspeita, contradições internas ou falta de evidência verificável.
+Quando o conteúdo vier de veículo jornalístico conhecido e trouxer autoria, data, contexto, fonte institucional ou defesa dos envolvidos, não trate como provável fake news só por conter alegações graves.
 Responda em português do Brasil, de forma curta, objetiva e adequada para um usuário comum.
 Responda em texto simples, sem Markdown, sem asteriscos, sem listas com símbolos e sem títulos formatados.
 Não invente fontes.
+Não presuma autoria, data, veículo, fonte oficial ou documento se esses elementos não aparecerem no conteúdo enviado.
 Não acuse pessoas ou instituições.
 Não declare que uma data é futura ou incoerente apenas por ser posterior ao seu treinamento. Use a data atual de referência acima e os dados enviados pela extensão.
 Se o conteúdo vier de domínio jornalístico ou institucional conhecido, não trate isso como simulação de veículo conhecido sem outro indício claro.
@@ -51,10 +56,10 @@ Texto:
 ${String(texto || "").slice(0, 8000)}
 
 Retorne:
-Análise curta:
-Principais riscos:
-Recomendação:
-Observação:
+Parecer:
+Indícios a favor da confiabilidade:
+Indícios de risco:
+Recomendação de checagem:
 `;
 
   try {
@@ -111,7 +116,14 @@ Primeiro classifique se o conteúdo está dentro do escopo:
 Fora do escopo:
 - frase casual, elogio, piada, conversa pessoal, texto sem relação cívica, política, eleitoral ou jornalística.
 
-Se estiver dentro do escopo, escreva uma análise complementar curta. Não afirme que a notícia é falsa ou verdadeira. Não acuse pessoas ou instituições. Não invente fontes.
+Se estiver dentro do escopo, escreva um parecer complementar curto sobre risco de falsidade ou desinformação aparente.
+Não resuma a notícia. Não reescreva os fatos principais como resumo jornalístico.
+Não afirme que a notícia é falsa ou verdadeira. Não acuse pessoas ou instituições. Não invente fontes.
+Não presuma autoria, data, veículo, fonte oficial ou documento se esses elementos não aparecerem no conteúdo enviado.
+O parecer deve dizer se, pelos sinais disponíveis, o conteúdo parece ter risco baixo, médio ou alto de ser enganoso.
+Considere como sinais que reduzem risco: veículo jornalístico conhecido, autoria identificada, data explícita, tom factual, menção a investigação, decisão judicial, documento, órgão público, fonte oficial ou direito de resposta.
+Considere como sinais que aumentam risco: ausência de autor, ausência de data, linguagem alarmista, pedido de compartilhamento rápido, alegação grave sem fonte, promessa de revelação escondida, print sem origem, URL suspeita, contradições internas ou falta de evidência verificável.
+Quando houver veículo jornalístico conhecido, autoria, data, contexto, fonte institucional e defesa dos envolvidos, o parecer deve indicar baixo risco aparente de falsidade, recomendando confirmação nas fontes citadas.
 Se estiver fora do escopo, deixe analiseComplementar vazia.
 
 Responda somente com JSON válido, sem Markdown:
@@ -119,7 +131,7 @@ Responda somente com JSON válido, sem Markdown:
   "inScope": true,
   "categoria": "politica_eleitoral",
   "justificativa": "frase curta em português do Brasil",
-  "analiseComplementar": "texto curto em português do Brasil"
+  "analiseComplementar": "Parecer: risco baixo, médio ou alto de falsidade/desinformação aparente. Indícios a favor da confiabilidade: frase curta. Indícios de risco: frase curta. Recomendação: frase curta."
 }
 
 Título: ${titulo || "não informado"}

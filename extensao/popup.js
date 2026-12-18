@@ -430,7 +430,7 @@ function renderResult(pageData, result) {
   dateEl.textContent = result.data || pageData.data || "-";
   renderCaptureWarning(pageData.captureWarning);
   renderCapturedText(pageData.texto);
-  aiAnalysisEl.textContent = result.analiseIA || "A análise da IA não foi usada nesta execução.";
+  aiAnalysisEl.textContent = result.analiseIA || "O parecer da IA não foi usado nesta execução.";
   recommendationEl.textContent = result.recomendacao || "-";
 
   renderList(signalsEl, result.sinais || []);
@@ -671,7 +671,7 @@ function buildPlainReport(report) {
     "Palavras-chave:",
     (result.palavrasChave || []).join(", ") || "Nenhuma",
     "",
-    "Análise da IA:",
+    "Parecer da IA:",
     result.analiseIA || "Não usada nesta execução.",
     "",
     "Recomendação:",

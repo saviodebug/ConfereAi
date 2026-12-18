@@ -137,7 +137,7 @@ function renderHistory(history) {
 
     appendListDetail(details, "Critérios", analysis.criterios || [], formatCriterion);
     appendListDetail(details, "Palavras-chave", analysis.palavrasChave || [], (keyword) => keyword);
-    appendDetail(details, "Análise da IA", analysis.analiseIA || "Não usada nesta execução.");
+    appendDetail(details, "Parecer da IA", analysis.analiseIA || "Não usado nesta execução.");
     appendDetail(details, "Gemini", analysis.geminiStatus || "Sem diagnóstico.");
 
     if (analysis.observacoes) {
