@@ -5,10 +5,17 @@ const cors = require("cors");
 const { initializeDatabase, deleteHistory, getHistory, getTrustedSources, getStats } = require("./database");
 const { analyzeContent, getGeminiMode } = require("./analysisService");
 const { isGeminiEnabled } = require("./geminiService");
-const { createCorsOptions, getClientId, requireClientId } = require("./security");
+const { createCorsOptions, createRateLimiter, getClientId, requireClientId } = require("./security");
 
 const app = express();
 let initializationPromise = null;
+const analyzeRateLimit = createRateLimiter({
+  max: Number(process.env.RATE_LIMIT_ANALISAR_POR_MINUTO) || 10
+});
+
+if (process.env.VERCEL) {
+  app.set("trust proxy", 1);
+}
 
 app.use(cors(createCorsOptions()));
 app.use(express.json({ limit: "1mb" }));
@@ -40,7 +47,7 @@ app.use(async (request, response, next) => {
   }
 });
 
-app.post("/analisar", async (request, response) => {
+app.post("/analisar", analyzeRateLimit, async (request, response) => {
   try {
     const result = await analyzeContent(request.body || {});
     response.json(result);

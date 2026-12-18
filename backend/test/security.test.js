@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createCorsOptions, getClientId, isValidClientId, requireClientId } = require("../security");
+const { createCorsOptions, createRateLimiter, getClientId, isValidClientId, requireClientId } = require("../security");
 
 function fakeResponse() {
   return {
@@ -78,4 +78,30 @@ test("CORS aceita origens extras de ALLOWED_ORIGINS", () => {
 
   assert.equal(checkOrigin(options, "http://localhost:5173"), true);
   assert.equal(checkOrigin(options, "https://painel.example"), true);
+});
+
+test("limite de análises devolve 429 depois do máximo e libera na janela seguinte", () => {
+  let currentTime = 0;
+  const limiter = createRateLimiter({ windowMs: 1000, max: 2, now: () => currentTime });
+  const request = { ip: "203.0.113.5" };
+  let passed = 0;
+  const next = () => {
+    passed += 1;
+  };
+
+  limiter(request, fakeResponse(), next);
+  limiter(request, fakeResponse(), next);
+  const blocked = fakeResponse();
+  limiter(request, blocked, next);
+
+  assert.equal(passed, 2);
+  assert.equal(blocked.statusCode, 429);
+  assert.equal(blocked.headers["Retry-After"], "1");
+
+  limiter({ ip: "198.51.100.7" }, fakeResponse(), next);
+  assert.equal(passed, 3);
+
+  currentTime = 1000;
+  limiter(request, fakeResponse(), next);
+  assert.equal(passed, 4);
 });

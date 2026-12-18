@@ -40,8 +40,44 @@ function requireClientId(request, response, next) {
   next();
 }
 
+// Limite simples por IP em memória. Na Vercel cada instância tem o próprio
+// contador, então isso reduz abuso casual, mas não substitui um limite global.
+function createRateLimiter({ windowMs = 60 * 1000, max = 10, now = Date.now } = {}) {
+  const hits = new Map();
+
+  return function rateLimit(request, response, next) {
+    const key = request.ip || (request.socket && request.socket.remoteAddress) || "desconhecido";
+    const currentTime = now();
+    let entry = hits.get(key);
+
+    if (!entry || entry.resetAt <= currentTime) {
+      entry = { count: 0, resetAt: currentTime + windowMs };
+      hits.set(key, entry);
+    }
+
+    entry.count += 1;
+
+    if (hits.size > 10000) {
+      for (const [storedKey, storedEntry] of hits) {
+        if (storedEntry.resetAt <= currentTime) {
+          hits.delete(storedKey);
+        }
+      }
+    }
+
+    if (entry.count > max) {
+      response.set("Retry-After", String(Math.ceil((entry.resetAt - currentTime) / 1000)));
+      response.status(429).json({ erro: "Muitas análises em pouco tempo. Tente novamente em instantes." });
+      return;
+    }
+
+    next();
+  };
+}
+
 module.exports = {
   createCorsOptions,
+  createRateLimiter,
   getClientId,
   isValidClientId,
   requireClientId
