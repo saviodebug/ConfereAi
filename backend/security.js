@@ -1,9 +1,6 @@
 const crypto = require("node:crypto");
 
 const EXTENSION_ORIGIN = /^(chrome|moz)-extension:\/\/[a-z0-9-]+$/i;
-// Formato antigo: a própria extensão gerava um UUID v4. A reserva antiga
-// (`Date.now()-Math.random()`) é previsível e não é aceita.
-const LEGACY_CLIENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CLIENT_TOKEN = /^v1\.([A-Za-z0-9_-]{22,64})\.([A-Za-z0-9_-]{43})$/;
 
 function parseAllowedOrigins(value) {
@@ -49,34 +46,14 @@ function verifyClientToken(token, secret) {
   return expected.length === received.length && crypto.timingSafeEqual(expected, received) ? match[1] : null;
 }
 
-function legacyAllowed(env) {
-  return env.ACEITAR_CLIENTID_LEGADO !== "0";
-}
-
-function isLegacyClientId(clientId) {
-  return LEGACY_CLIENT_ID.test(String(clientId || ""));
-}
-
-// Devolve { clientId, via } ou null. Token inválido não cai no modo antigo.
+// Devolve { clientId } ou null. Só a credencial assinada identifica a instalação:
+// o identificador antigo (UUID das versões até a 1.2.x) não é aceito, porque
+// não há como provar a quem ele pertence.
 function resolveClient(request, env = process.env) {
   const headers = request.headers || {};
-  const authorization = String(headers.authorization || "");
-
-  if (authorization) {
-    const bearer = /^Bearer\s+(\S+)$/i.exec(authorization);
-    const clientId = bearer ? verifyClientToken(bearer[1], env.CLIENT_TOKEN_SECRET) : null;
-    return clientId ? { clientId, via: "token" } : null;
-  }
-
-  // Transição: versões até a 1.2.x mandam só o UUID no cabeçalho. Desligue com
-  // ACEITAR_CLIENTID_LEGADO=0 quando a maioria tiver atualizado.
-  const legacy = String(headers["x-confereai-client-id"] || "");
-
-  if (legacyAllowed(env) && isLegacyClientId(legacy)) {
-    return { clientId: legacy.toLowerCase(), via: "legado" };
-  }
-
-  return null;
+  const bearer = /^Bearer\s+(\S+)$/i.exec(String(headers.authorization || ""));
+  const clientId = bearer ? verifyClientToken(bearer[1], env.CLIENT_TOKEN_SECRET) : null;
+  return clientId ? { clientId } : null;
 }
 
 function requireClient(env = process.env) {
@@ -93,20 +70,10 @@ function requireClient(env = process.env) {
   };
 }
 
-// POST /registrar: cria a identidade da instalação. Durante a transição, uma
-// instalação antiga pode levar o UUID que já usava, para não perder o histórico.
-function registerClient(request, env = process.env) {
-  if (!env.CLIENT_TOKEN_SECRET) {
-    return null;
-  }
-
-  const legacy = String((request.body && request.body.legado) || "");
-
-  if (legacy && legacyAllowed(env) && isLegacyClientId(legacy)) {
-    return issueClientToken(env.CLIENT_TOKEN_SECRET, legacy.toLowerCase());
-  }
-
-  return issueClientToken(env.CLIENT_TOKEN_SECRET);
+// POST /registrar: cria uma identidade nova para a instalação. Nada enviado pelo
+// cliente é aproveitado como identificador.
+function registerClient(env = process.env) {
+  return env.CLIENT_TOKEN_SECRET ? issueClientToken(env.CLIENT_TOKEN_SECRET) : null;
 }
 
 // Limite simples por IP em memória. Na Vercel cada instância tem o próprio
@@ -147,7 +114,6 @@ function createRateLimiter({ windowMs = 60 * 1000, max = 10, now = Date.now, mes
 module.exports = {
   createCorsOptions,
   createRateLimiter,
-  isLegacyClientId,
   issueClientToken,
   registerClient,
   requireClient,

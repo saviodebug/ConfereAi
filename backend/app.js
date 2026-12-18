@@ -2,7 +2,7 @@ require("dotenv").config();
 
 const express = require("express");
 const cors = require("cors");
-const { initializeDatabase, deleteHistory, getHistory, getTrustedSources, getStats } = require("./database");
+const { databaseKind, initializeDatabase, deleteHistory, getHistory, getTrustedSources, getStats } = require("./database");
 const { analyzeContent, getGeminiMode } = require("./analysisService");
 const { isGeminiEnabled } = require("./geminiService");
 const { createCorsOptions, createRateLimiter, registerClient, requireClient, resolveClient } = require("./security");
@@ -30,8 +30,8 @@ app.get("/health", (request, response) => {
     status: "ok",
     geminiConfigurado: isGeminiEnabled(),
     modo: getGeminiMode(),
-    banco: process.env.SUPABASE_URL ? "supabase" : "sqlite",
-    supabaseConfigurado: Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY)
+    banco: databaseKind(),
+    supabaseConfigurado: databaseKind() === "supabase"
   });
 });
 
@@ -53,7 +53,7 @@ app.use(async (request, response, next) => {
 });
 
 app.post("/registrar", registerRateLimit, (request, response) => {
-  const registration = registerClient(request);
+  const registration = registerClient();
 
   if (!registration) {
     response.status(503).json({ erro: "Registro indisponível no momento." });
