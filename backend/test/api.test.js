@@ -52,7 +52,7 @@ async function analisar(token, titulo) {
     body: JSON.stringify({
       titulo,
       url: "https://exemplo.invalid/noticia",
-      texto: "Texto fictício de teste com conteúdo suficiente para a análise local por regras do ConfereAí. ".repeat(3),
+      texto: "Texto fictício de teste com conteúdo suficiente para a análise local por regras do ConfereAí. ".repeat(5),
       clientId: "tentativa-de-se-passar-por-outro"
     })
   });
@@ -101,4 +101,34 @@ test("instalação antiga continua funcionando e migra sem perder o histórico",
   const migrada = await registrar({ legado: uuid });
   assert.equal(migrada.clientId, uuid);
   assert.equal((await pedir("/historico", { token: migrada.token })).status, 200);
+});
+
+test("captura com pouco texto não recebe pontuação; o histórico guarda até 600 caracteres", async () => {
+  const cris = await registrar();
+  const curta = await pedir("/analisar", {
+    method: "POST",
+    token: cris.token,
+    body: JSON.stringify({ titulo: "Print fictício", url: "print enviado pelo usuário", texto: "Texto curto demais.", captureType: "ocr", ocrConfidence: 30 })
+  });
+
+  assert.equal(curta.status, 200);
+  assert.equal(curta.corpo.classificacao, "Captura insuficiente");
+  assert.equal(curta.corpo.pontuacao, null);
+  assert.equal(curta.corpo.conclusiva, false);
+  assert.match(curta.corpo.geminiStatus, /não executado/);
+
+  const longa = await pedir("/analisar", {
+    method: "POST",
+    token: cris.token,
+    body: JSON.stringify({ titulo: "Notícia fictícia longa", url: "https://exemplo.invalid/longa", texto: "Frase fictícia de teste para a notícia longa. ".repeat(40) })
+  });
+  assert.equal(longa.status, 200);
+  assert.equal(typeof longa.corpo.pontuacao, "number");
+
+  const historico = (await pedir("/historico", { token: cris.token })).corpo;
+  assert.equal(historico.length, 2);
+  const semPontuacao = historico.find((item) => item.titulo === "Print fictício");
+  const pontuada = historico.find((item) => item.titulo === "Notícia fictícia longa");
+  assert.equal(semPontuacao.pontuacao, null);
+  assert.equal(pontuada.textoResumo.length, 600);
 });

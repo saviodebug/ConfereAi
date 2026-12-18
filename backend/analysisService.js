@@ -2,12 +2,38 @@ const { saveAnalysis, getTrustedSources } = require("./database");
 const { analyzeByRules } = require("./rulesService");
 const { extractKeywords } = require("./keywordService");
 const { classifyScopeAndAnalyzeWithGemini, extractMetadataWithGemini, getGeminiMode } = require("./geminiService");
+const { buildHistoryText, buildInsufficientCaptureResult, evaluateCapture } = require("./captureQualityService");
 
 const DEFAULT_RECOMMENDATION =
   "Antes de compartilhar, verifique se a informação aparece em fontes oficiais, como TSE, TREs, Justiça Eleitoral ou em agências de checagem.";
 
 async function analyzeContent(input) {
   const baseContent = sanitizeInput(input);
+  const captureQuality = evaluateCapture(baseContent);
+
+  if (!captureQuality.sufficient) {
+    const fontesSugeridas = await getTrustedSources();
+    const result = buildInsufficientCaptureResult(baseContent, captureQuality, fontesSugeridas);
+
+    await saveAnalysis({
+      clientId: baseContent.clientId,
+      titulo: baseContent.titulo,
+      url: baseContent.url,
+      textoResumo: buildHistoryText(baseContent.texto),
+      classificacao: result.classificacao,
+      pontuacao: result.pontuacao,
+      sinais: result.sinais,
+      criterios: result.criterios,
+      palavrasChave: result.palavrasChave,
+      analiseIA: result.analiseIA,
+      geminiStatus: result.geminiStatus,
+      observacoes: baseContent.observacoes,
+      modo: result.modo
+    });
+
+    return result;
+  }
+
   const geminiPreAnalysis = await classifyScopeAndAnalyzeWithGemini(baseContent);
   const scope = geminiPreAnalysis.scope;
 
@@ -40,7 +66,7 @@ async function analyzeContent(input) {
       clientId: baseContent.clientId,
       titulo: baseContent.titulo,
       url: baseContent.url,
-      textoResumo: baseContent.texto.slice(0, 600),
+      textoResumo: buildHistoryText(baseContent.texto),
       classificacao: result.classificacao,
       pontuacao: result.pontuacao,
       sinais: result.sinais,
@@ -85,7 +111,7 @@ async function analyzeContent(input) {
     clientId: content.clientId,
     titulo: content.titulo,
     url: content.url,
-    textoResumo: content.texto.slice(0, 600),
+    textoResumo: buildHistoryText(content.texto),
     classificacao: result.classificacao,
     pontuacao: result.pontuacao,
     sinais: result.sinais,
@@ -101,6 +127,8 @@ async function analyzeContent(input) {
 }
 
 function sanitizeInput(input) {
+  const qualidadeCaptura = sanitizeCaptureQuality(input.qualidadeCaptura || input.captureQuality || {});
+
   return {
     titulo: String(input.titulo || input.title || "Título não informado").slice(0, 300),
     url: String(input.url || "").slice(0, 1000),
@@ -109,8 +137,33 @@ function sanitizeInput(input) {
     autor: String(input.autor || input.author || "").slice(0, 200),
     data: String(input.data || input.date || "").slice(0, 120),
     observacoes: String(input.observacoes || "").slice(0, 1000),
-    clientId: String(input.clientId || input.client_id || "").slice(0, 120)
+    clientId: String(input.clientId || input.client_id || "").slice(0, 120),
+    captureWarning: String(input.captureWarning || "").slice(0, 500),
+    captureType: String(input.captureType || qualidadeCaptura.tipo || "").slice(0, 40),
+    ocrConfidence: Number.isFinite(Number(input.ocrConfidence)) ? Number(input.ocrConfidence) : qualidadeCaptura.confiancaOcr,
+    qualidadeCaptura
   };
+}
+
+function sanitizeCaptureQuality(value) {
+  const quality = value && typeof value === "object" ? value : {};
+
+  return {
+    tipo: String(quality.tipo || "").slice(0, 40),
+    quantidadePalavras: normalizeNumber(quality.quantidadePalavras),
+    quantidadeParagrafos: normalizeNumber(quality.quantidadeParagrafos),
+    encontrouArticle: Boolean(quality.encontrouArticle),
+    usouBodyComoFallback: Boolean(quality.usouBodyComoFallback),
+    possuiTitulo: Boolean(quality.possuiTitulo),
+    possuiAutor: Boolean(quality.possuiAutor),
+    possuiData: Boolean(quality.possuiData),
+    confiancaOcr: normalizeNumber(quality.confiancaOcr)
+  };
+}
+
+function normalizeNumber(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
 }
 
 async function enrichContentMetadata(content) {
