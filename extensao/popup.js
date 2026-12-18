@@ -1,11 +1,6 @@
-/* global Tesseract, queryActiveTab, sendTabMessage, executeScriptFile, createTab, getExtensionUrl */
+/* global Tesseract, CONFEREAI_BACKEND_URLS, queryActiveTab, sendTabMessage, executeScriptFile, createTab, getExtensionUrl */
 
-const VERCEL_BACKEND_URL = "https://confereaiextensao.vercel.app";
-const BACKEND_URLS = [
-  VERCEL_BACKEND_URL,
-  "http://localhost:3000",
-  "http://127.0.0.1:3000"
-].filter(Boolean);
+const BACKEND_URLS = CONFEREAI_BACKEND_URLS;
 const MAX_IMAGE_SIZE_BYTES = 12 * 1024 * 1024;
 const MAX_OCR_IMAGE_SIDE = 1800;
 const MIN_TEXT_LENGTH = 30;
@@ -187,7 +182,7 @@ async function checkBackendHealth() {
     const health = await response.json();
     backendStatusEl.textContent = `Backend ok em ${activeBackendUrl}. Modo: ${health.modo}. Gemini configurado: ${health.geminiConfigurado ? "sim" : "não"}.`;
   } catch (error) {
-    backendStatusEl.textContent = "Backend indisponível. Rode npm run dev na pasta backend, confirme o IP de rede e recarregue a extensão.";
+    backendStatusEl.textContent = "Backend indisponível. Tente novamente em instantes. Em desenvolvimento, confira se o backend local está rodando na porta 3000.";
   }
 }
 
@@ -779,7 +774,7 @@ function setStatus(message, type = "info") {
 }
 
 function setBackendError() {
-  finishOperation("Não foi possível conectar ao backend. Verifique se o servidor está rodando na porta 3000, se o IP de rede está configurado e clique em Verificar backend.", "error");
+  finishOperation("Não foi possível conectar ao backend. Verifique sua conexão e clique em Verificar backend.", "error");
 }
 
 function scrollToResult() {

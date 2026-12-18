@@ -1,9 +1,6 @@
-const VERCEL_BACKEND_URL = "https://confereaiextensao.vercel.app";
-const BACKEND_URLS = [
-  VERCEL_BACKEND_URL,
-  "http://localhost:3000",
-  "http://127.0.0.1:3000"
-].filter(Boolean);
+/* global CONFEREAI_BACKEND_URLS */
+
+const BACKEND_URLS = CONFEREAI_BACKEND_URLS;
 
 const refreshBtn = document.getElementById("refreshBtn");
 const clearHistoryBtn = document.getElementById("clearHistoryBtn");
@@ -37,7 +34,7 @@ async function loadDashboard() {
     renderHistory(await historyResponse.json());
     statusEl.textContent = `Dados atualizados de ${activeBackendUrl}.`;
   } catch (error) {
-    statusEl.textContent = "Não foi possível carregar o dashboard. Verifique se o backend está rodando na porta 3000 e se o IP de rede está acessível.";
+    statusEl.textContent = "Não foi possível carregar o dashboard. Verifique sua conexão e tente atualizar.";
   }
 }
 
