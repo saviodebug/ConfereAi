@@ -6,6 +6,8 @@
   "scripts": {
     "test": "npm --prefix backend test",
     "package:chrome": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-extension.ps1 -Target chrome",
-    "package:firefox": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-extension.ps1 -Target firefox"
+    "package:firefox": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-extension.ps1 -Target firefox",
+    "package:dev:chrome": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-extension.ps1 -Target chrome -Ambiente dev",
+    "package:dev:firefox": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-extension.ps1 -Target firefox -Ambiente dev"
   }
 }
