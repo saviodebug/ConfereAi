@@ -370,7 +370,7 @@ async function extractTextFromImage(image) {
 }
 
 function scoreOcrText(extraction) {
-  const cleanText = String(extraction && extraction.text ? extraction.text : extraction || "").replace(/\s+/g, " ").trim();
+  const cleanText = ocrText(extraction);
   const letterCount = (cleanText.match(/[A-Za-zÀ-ÿ]/g) || []).length;
   const wordCount = (cleanText.match(/\b[A-Za-zÀ-ÿ]{3,}\b/g) || []).length;
   const replacementNoise = (cleanText.match(/[|_~^`{}[\]\\]/g) || []).length;
@@ -379,7 +379,7 @@ function scoreOcrText(extraction) {
 }
 
 function isOcrTextGoodEnough(extraction) {
-  const cleanText = String(extraction && extraction.text ? extraction.text : extraction || "").replace(/\s+/g, " ").trim();
+  const cleanText = ocrText(extraction);
   const wordCount = (cleanText.match(/\b[A-Za-zÀ-ÿ]{3,}\b/g) || []).length;
 
   return cleanText.length >= MIN_TEXT_LENGTH &&
@@ -406,6 +406,11 @@ function handleOcrProgress(message) {
   if (message.status === "recognizing text" && typeof message.progress === "number") {
     setStatus(`${ocrStatusMessage} ${Math.round(message.progress * 100)}%`);
   }
+}
+
+function ocrText(extraction) {
+  const text = extraction && typeof extraction === "object" ? extraction.text : extraction;
+  return String(text || "").replace(/\s+/g, " ").trim();
 }
 
 function normalizeOcrConfidence(value) {
