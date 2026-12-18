@@ -92,7 +92,7 @@ npm run package:chrome
 npm run package:firefox
 ```
 
-Os scripts usam PowerShell (`scripts/package-extension.ps1`) e geram o ZIP de `extensao/` em `dist/`, sem `.env`, banco local nem `node_modules` (o script para se achar algum). `-SemLocalhost` gera o pacote de produção sem os endereços de `localhost` (`dist/confereai-<navegador>-<versão>-sem-localhost.zip`).
+Os scripts usam PowerShell (`scripts/package-extension.ps1`) e geram o ZIP de `extensao/` em `dist/`, sem `.env`, banco local nem `node_modules` (o script para se achar algum). `-SemLocalhost` gera o pacote de produção sem os endereços de `localhost` (`dist/confereai-<navegador>-<versão>-sem-localhost.zip`). Notas para a revisão da Mozilla (build e arquivos de terceiros): [docs/amo-source.md](docs/amo-source.md).
 
 ## Limitações
 
