@@ -1,9 +1,5 @@
-const VERCEL_BACKEND_URL = "https://confereaiextensao.vercel.app";
-const BACKEND_URLS = [
-  VERCEL_BACKEND_URL,
-  "http://localhost:3000",
-  "http://127.0.0.1:3000"
-].filter(Boolean);
+/* global requestBackend, getActiveBackendUrl */
+
 
 const refreshBtn = document.getElementById("refreshBtn");
 const clearHistoryBtn = document.getElementById("clearHistoryBtn");
@@ -12,7 +8,6 @@ const statsEl = document.getElementById("stats");
 const sourcesEl = document.getElementById("sources");
 const historyEl = document.getElementById("history");
 
-let activeBackendUrl = null;
 
 refreshBtn.addEventListener("click", loadDashboard);
 clearHistoryBtn.addEventListener("click", clearHistory);
@@ -23,9 +18,9 @@ async function loadDashboard() {
 
   try {
     const [statsResponse, sourcesResponse, historyResponse] = await Promise.all([
-      requestBackend(`/estatisticas?clientId=${encodeURIComponent(getClientId())}`),
+      requestBackend("/estatisticas"),
       requestBackend("/fontes"),
-      requestBackend(`/historico?clientId=${encodeURIComponent(getClientId())}`)
+      requestBackend("/historico")
     ]);
 
     if (!statsResponse.ok || !sourcesResponse.ok || !historyResponse.ok) {
@@ -35,9 +30,9 @@ async function loadDashboard() {
     renderStats(await statsResponse.json());
     renderSources(await sourcesResponse.json());
     renderHistory(await historyResponse.json());
-    statusEl.textContent = `Dados atualizados de ${activeBackendUrl}.`;
+    statusEl.textContent = `Dados atualizados de ${getActiveBackendUrl()}.`;
   } catch (error) {
-    statusEl.textContent = "Não foi possível carregar o dashboard. Verifique se o backend está rodando na porta 3000 e se o IP de rede está acessível.";
+    statusEl.textContent = "Não foi possível carregar o dashboard. Verifique sua conexão e tente atualizar.";
   }
 }
 
@@ -53,7 +48,7 @@ async function clearHistory() {
   statusEl.textContent = "Limpando histórico...";
 
   try {
-    const response = await requestBackend(`/historico?clientId=${encodeURIComponent(getClientId())}`, {
+    const response = await requestBackend("/historico", {
       method: "DELETE"
     });
 
@@ -69,44 +64,6 @@ async function clearHistory() {
     clearHistoryBtn.disabled = false;
     clearHistoryBtn.textContent = "Limpar histórico";
   }
-}
-
-async function requestBackend(path, options) {
-  const urls = activeBackendUrl
-    ? [activeBackendUrl, ...BACKEND_URLS.filter((url) => url !== activeBackendUrl)]
-    : BACKEND_URLS;
-  let lastError;
-
-  for (const baseUrl of urls) {
-    try {
-      const requestOptions = {
-        ...(options || {}),
-        headers: {
-          ...(options && options.headers ? options.headers : {}),
-          "X-Confereai-Client-Id": getClientId()
-        }
-      };
-      const response = await fetch(`${baseUrl}${path}`, requestOptions);
-      activeBackendUrl = baseUrl;
-      return response;
-    } catch (error) {
-      lastError = error;
-    }
-  }
-
-  throw lastError || new Error("Nenhum backend configurado.");
-}
-
-function getClientId() {
-  const storageKey = "confereaiClientId";
-  let clientId = localStorage.getItem(storageKey);
-
-  if (!clientId) {
-    clientId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
-  }
-
-  localStorage.setItem(storageKey, clientId);
-  return clientId;
 }
 
 function renderStats(stats) {
@@ -162,7 +119,7 @@ function renderHistory(history) {
     const score = document.createElement("p");
     const classification = document.createElement("strong");
     classification.textContent = analysis.classificacao || "";
-    score.append(classification, ` | Pontuação: ${analysis.pontuacao ?? "-"}`);
+    score.append(classification, ` | Pontuação: ${formatScore(analysis.pontuacao)}`);
 
     summaryContent.append(title, meta, score);
     summary.appendChild(summaryContent);
@@ -180,7 +137,7 @@ function renderHistory(history) {
 
     appendListDetail(details, "Critérios", analysis.criterios || [], formatCriterion);
     appendListDetail(details, "Palavras-chave", analysis.palavrasChave || [], (keyword) => keyword);
-    appendDetail(details, "Análise da IA", analysis.analiseIA || "Não usada nesta execução.");
+    appendDetail(details, "Parecer da IA", analysis.analiseIA || "Não usado nesta execução.");
     appendDetail(details, "Gemini", analysis.geminiStatus || "Sem diagnóstico.");
 
     if (analysis.observacoes) {
@@ -238,8 +195,24 @@ function appendListDetail(parent, label, items, formatter) {
 }
 
 function formatCriterion(criterion) {
-  const points = criterion.pontos > 0 ? `+${criterion.pontos}` : criterion.pontos;
+  const points = formatCriterionPoints(criterion.pontos);
   return `${criterion.criterio}: ${criterion.ativo ? "aplicado" : "não aplicado"} (${points})`;
+}
+
+function formatScore(score) {
+  if (score === null || score === undefined) {
+    return "não conclusiva";
+  }
+
+  return score;
+}
+
+function formatCriterionPoints(points) {
+  if (points === null || points === undefined) {
+    return "não conclusivo";
+  }
+
+  return points > 0 ? `+${points}` : points;
 }
 
 function createStat(value, label) {

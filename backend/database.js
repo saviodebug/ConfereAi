@@ -1,16 +1,21 @@
 const path = require("path");
 const { createClient } = require("@supabase/supabase-js");
 
-const databasePath = path.join(__dirname, "database.sqlite");
-const useSupabase = Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+// Preview da Vercel nunca usa o banco de produção, mesmo que as variáveis existam
+// nesse ambiente: cai no SQLite temporário, só com dados de teste.
+const isPreview = process.env.VERCEL_ENV === "preview";
+const useSupabase = Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) && !isPreview;
+const databasePath = process.env.SQLITE_PATH
+  || (process.env.VERCEL ? "/tmp/confereai.sqlite" : path.join(__dirname, "database.sqlite"));
 const supabase = useSupabase
   ? createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY)
   : null;
-const db = useSupabase
-  ? null
-  : process.env.VERCEL
-    ? null
-    : new (require("sqlite3").verbose().Database)(databasePath);
+// SQLite embutido no Node 22.5+: desenvolvimento local, testes e previews.
+const db = useSupabase ? null : new (require("node:sqlite").DatabaseSync)(databasePath);
+
+function databaseKind() {
+  return useSupabase ? "supabase" : "sqlite";
+}
 
 const trustedSourcesSeed = [
   ["TSE", "https://www.tse.jus.br/", "fonte oficial"],
@@ -49,30 +54,13 @@ const keywordSeed = [
 ];
 const DEFAULT_HISTORY_RETENTION_DAYS = 180;
 
-function run(sql, params = []) {
-  return new Promise((resolve, reject) => {
-    db.run(sql, params, function onRun(error) {
-      if (error) {
-        reject(error);
-        return;
-      }
-
-      resolve({ id: this.lastID, changes: this.changes });
-    });
-  });
+async function run(sql, params = []) {
+  const result = db.prepare(sql).run(...params);
+  return { id: Number(result.lastInsertRowid), changes: Number(result.changes) };
 }
 
-function all(sql, params = []) {
-  return new Promise((resolve, reject) => {
-    db.all(sql, params, (error, rows) => {
-      if (error) {
-        reject(error);
-        return;
-      }
-
-      resolve(rows);
-    });
-  });
+async function all(sql, params = []) {
+  return db.prepare(sql).all(...params).map((row) => ({ ...row }));
 }
 
 async function initializeDatabase() {
@@ -160,6 +148,12 @@ async function seedKeywords() {
 }
 
 async function saveAnalysis(analysis) {
+  // Análise sem dono (versão antiga ou credencial inválida) não vai para o histórico:
+  // ninguém conseguiria vê-la, e guardar sem necessidade só acumula dado pessoal.
+  if (!analysis.clientId) {
+    return { id: null, changes: 0 };
+  }
+
   if (useSupabase) {
     const { error } = await supabase.from("analises").insert({
       client_id: analysis.clientId,
@@ -284,6 +278,10 @@ async function purgeOldAnalyses() {
 }
 
 async function getHistory(clientId) {
+  if (!clientId) {
+    return [];
+  }
+
   if (useSupabase) {
     let query = supabase
       .from("analises")
@@ -367,6 +365,10 @@ function normalizeTrustedSources(sources) {
 }
 
 async function getStats(clientId) {
+  if (!clientId) {
+    return { total: 0, comGemini: 0, regrasLocais: 0, porClassificacao: [] };
+  }
+
   if (useSupabase) {
     let query = supabase
       .from("analises")
@@ -482,6 +484,7 @@ async function seedKeywordsSupabase() {
 }
 
 module.exports = {
+  databaseKind,
   initializeDatabase,
   saveAnalysis,
   deleteHistory,

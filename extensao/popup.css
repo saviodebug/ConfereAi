@@ -15,6 +15,9 @@
   --high-bg: #fdeaea;
   --high-text: #8a1f1f;
   --high-border: #d85454;
+  --neutral-bg: #edf3fb;
+  --neutral-text: #30445f;
+  --neutral-border: #9fb1c8;
 }
 
 * {
@@ -309,6 +312,12 @@ pre {
   color: var(--high-text);
 }
 
+.risk-neutral {
+  border-color: var(--neutral-border);
+  background: var(--neutral-bg);
+  color: var(--neutral-text);
+}
+
 .report {
   margin: 0;
 }
@@ -507,4 +516,14 @@ footer {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.35;
+}
+
+.history-notice {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-left: 3px solid #b7791f;
+  background: #fffaf0;
+  color: #5f4b1c;
+  font-size: 12px;
+  line-height: 1.4;
 }

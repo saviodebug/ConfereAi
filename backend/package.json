@@ -1,6 +1,6 @@
 {
   "name": "confereai-backend",
-  "version": "1.2.9",
+  "version": "1.3.0",
   "private": true,
   "description": "Backend do ConfereAí com regras locais, Supabase, SQLite de desenvolvimento e Gemini opcional.",
   "contributors": [
@@ -18,7 +18,6 @@
     "@supabase/supabase-js": "^2.108.2",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
-    "express": "^4.21.2",
-    "sqlite3": "^5.1.7"
+    "express": "^4.21.2"
   }
 }

@@ -1,11 +1,5 @@
-/* global Tesseract, queryActiveTab, sendTabMessage, executeScriptFile, createTab, getExtensionUrl */
+/* global Tesseract, requestBackend, getActiveBackendUrl, takeHistoryNotice, queryActiveTab, sendTabMessage, executeScriptFile, createTab, getExtensionUrl */
 
-const VERCEL_BACKEND_URL = "https://confereaiextensao.vercel.app";
-const BACKEND_URLS = [
-  VERCEL_BACKEND_URL,
-  "http://localhost:3000",
-  "http://127.0.0.1:3000"
-].filter(Boolean);
 const MAX_IMAGE_SIZE_BYTES = 12 * 1024 * 1024;
 const MAX_OCR_IMAGE_SIDE = 1800;
 const MIN_TEXT_LENGTH = 30;
@@ -53,7 +47,6 @@ const statsEl = document.getElementById("stats");
 let ocrWorkerPromise = null;
 let pastedImageFile = null;
 let lastReport = null;
-let activeBackendUrl = null;
 let operationActive = false;
 let ocrStatusMessage = "2/4 Extraindo texto do print com OCR...";
 
@@ -71,6 +64,7 @@ pastePrintBox.addEventListener("paste", handlePrintPaste);
 document.addEventListener("paste", handlePrintPaste);
 
 document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("historyNotice").hidden = !takeHistoryNotice();
   checkBackendHealth();
   loadHistoryAndStats();
 });
@@ -121,8 +115,8 @@ async function analyzePrint() {
 
     ocrStatusMessage = "2/4 Extraindo texto do print com OCR...";
     setStatus(ocrStatusMessage);
-    const extractedText = await extractBestTextFromImage(file, preparedImage);
-    const cleanedText = extractedText.replace(/\s+/g, " ").trim();
+    const extraction = await extractBestTextFromImage(file, preparedImage);
+    const cleanedText = extraction.text.replace(/\s+/g, " ").trim();
 
     if (cleanedText.length < MIN_TEXT_LENGTH) {
       finishOperation("Não foi possível extrair texto suficiente do print. Tente uma imagem mais nítida.", "error");
@@ -136,6 +130,13 @@ async function analyzePrint() {
       url: "print enviado pelo usuário",
       texto: cleanedText,
       captureWarning: "",
+      captureType: "ocr",
+      ocrConfidence: extraction.confidence,
+      qualidadeCaptura: {
+        tipo: "ocr",
+        quantidadePalavras: countWords(cleanedText),
+        confiancaOcr: extraction.confidence
+      },
       autor: "",
       data: ""
     }));
@@ -151,7 +152,6 @@ async function analyzePrint() {
 function withNotes(payload) {
   return {
     ...payload,
-    clientId: getClientId(),
     observacoes: notesInput.value.trim()
   };
 }
@@ -173,7 +173,10 @@ async function sendToBackendAndRender(payload) {
   const result = await response.json();
   renderResult(payload, result);
   await loadHistoryAndStats();
-  finishOperation("Análise concluída.", "success");
+  finishOperation(
+    result.conclusiva === false ? "Captura insuficiente para classificar risco." : "Análise concluída.",
+    result.conclusiva === false ? "info" : "success"
+  );
 }
 
 async function checkBackendHealth() {
@@ -185,17 +188,17 @@ async function checkBackendHealth() {
     }
 
     const health = await response.json();
-    backendStatusEl.textContent = `Backend ok em ${activeBackendUrl}. Modo: ${health.modo}. Gemini configurado: ${health.geminiConfigurado ? "sim" : "não"}.`;
+    backendStatusEl.textContent = `Backend ok em ${getActiveBackendUrl()}. Modo: ${health.modo}. Gemini configurado: ${health.geminiConfigurado ? "sim" : "não"}.`;
   } catch (error) {
-    backendStatusEl.textContent = "Backend indisponível. Rode npm run dev na pasta backend, confirme o IP de rede e recarregue a extensão.";
+    backendStatusEl.textContent = "Backend indisponível. Tente novamente em instantes. Em desenvolvimento, confira se o backend local está rodando na porta 3000.";
   }
 }
 
 async function loadHistoryAndStats() {
   try {
     const [historyResponse, statsResponse] = await Promise.all([
-      requestBackend(`/historico?clientId=${encodeURIComponent(getClientId())}`),
-      requestBackend(`/estatisticas?clientId=${encodeURIComponent(getClientId())}`)
+      requestBackend("/historico"),
+      requestBackend("/estatisticas")
     ]);
 
     if (historyResponse.ok) {
@@ -209,44 +212,6 @@ async function loadHistoryAndStats() {
     historyEl.replaceChildren(createListItem("Histórico indisponível enquanto o backend não estiver rodando."));
     statsEl.replaceChildren();
   }
-}
-
-async function requestBackend(path, options) {
-  const urls = activeBackendUrl
-    ? [activeBackendUrl, ...BACKEND_URLS.filter((url) => url !== activeBackendUrl)]
-    : BACKEND_URLS;
-  let lastError;
-
-  for (const baseUrl of urls) {
-    try {
-      const requestOptions = {
-        ...(options || {}),
-        headers: {
-          ...(options && options.headers ? options.headers : {}),
-          "X-Confereai-Client-Id": getClientId()
-        }
-      };
-      const response = await fetch(`${baseUrl}${path}`, requestOptions);
-      activeBackendUrl = baseUrl;
-      return response;
-    } catch (error) {
-      lastError = error;
-    }
-  }
-
-  throw lastError || new Error("Nenhum backend configurado.");
-}
-
-function getClientId() {
-  const storageKey = "confereaiClientId";
-  let clientId = localStorage.getItem(storageKey);
-
-  if (!clientId) {
-    clientId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
-  }
-
-  localStorage.setItem(storageKey, clientId);
-  return clientId;
 }
 
 async function capturePage(tabId) {
@@ -399,11 +364,14 @@ async function extractBestTextFromImage(originalImage, preparedImage) {
 async function extractTextFromImage(image) {
   const worker = await getOcrWorker();
   const result = await worker.recognize(image);
-  return result.data.text || "";
+  return {
+    text: result.data.text || "",
+    confidence: normalizeOcrConfidence(result.data.confidence)
+  };
 }
 
-function scoreOcrText(text) {
-  const cleanText = String(text || "").replace(/\s+/g, " ").trim();
+function scoreOcrText(extraction) {
+  const cleanText = ocrText(extraction);
   const letterCount = (cleanText.match(/[A-Za-zÀ-ÿ]/g) || []).length;
   const wordCount = (cleanText.match(/\b[A-Za-zÀ-ÿ]{3,}\b/g) || []).length;
   const replacementNoise = (cleanText.match(/[|_~^`{}[\]\\]/g) || []).length;
@@ -411,8 +379,8 @@ function scoreOcrText(text) {
   return letterCount + wordCount * 4 - replacementNoise * 6;
 }
 
-function isOcrTextGoodEnough(text) {
-  const cleanText = String(text || "").replace(/\s+/g, " ").trim();
+function isOcrTextGoodEnough(extraction) {
+  const cleanText = ocrText(extraction);
   const wordCount = (cleanText.match(/\b[A-Za-zÀ-ÿ]{3,}\b/g) || []).length;
 
   return cleanText.length >= MIN_TEXT_LENGTH &&
@@ -441,14 +409,24 @@ function handleOcrProgress(message) {
   }
 }
 
+function ocrText(extraction) {
+  const text = extraction && typeof extraction === "object" ? extraction.text : extraction;
+  return String(text || "").replace(/\s+/g, " ").trim();
+}
+
+function normalizeOcrConfidence(value) {
+  const confidence = Number(value);
+  return Number.isFinite(confidence) ? Math.round(confidence) : null;
+}
+
 function renderResult(pageData, result) {
   resultEl.classList.remove("hidden");
 
-  riskCard.classList.remove("risk-low", "risk-medium", "risk-high");
+  riskCard.classList.remove("risk-low", "risk-medium", "risk-high", "risk-neutral");
   riskCard.classList.add(getRiskClass(result.classificacao));
 
   classificationEl.textContent = result.classificacao || "-";
-  scoreEl.textContent = `Pontuação: ${result.pontuacao ?? "-"}`;
+  scoreEl.textContent = `Pontuação: ${formatScore(result.pontuacao, result.conclusiva)}`;
   modeEl.textContent = `Modo: ${result.modo || "regras locais"}`;
   geminiStatusEl.textContent = `Gemini: ${result.geminiStatus || "sem diagnóstico"}`;
   titleEl.textContent = pageData.titulo || "-";
@@ -458,7 +436,7 @@ function renderResult(pageData, result) {
   dateEl.textContent = result.data || pageData.data || "-";
   renderCaptureWarning(pageData.captureWarning);
   renderCapturedText(pageData.texto);
-  aiAnalysisEl.textContent = result.analiseIA || "A análise da IA não foi usada nesta execução.";
+  aiAnalysisEl.textContent = result.analiseIA || "O parecer da IA não foi usado nesta execução.";
   recommendationEl.textContent = result.recomendacao || "-";
 
   renderList(signalsEl, result.sinais || []);
@@ -496,7 +474,7 @@ function renderCriteria(criteria) {
     const row = document.createElement("tr");
     appendTableCell(row, criterion.criterio);
     appendTableCell(row, criterion.ativo ? "Aplicado" : "Não aplicado");
-    appendTableCell(row, criterion.pontos > 0 ? `+${criterion.pontos}` : criterion.pontos);
+    appendTableCell(row, formatCriterionPoints(criterion.pontos));
     criteriaEl.appendChild(row);
   });
 }
@@ -557,7 +535,7 @@ function renderHistory(items) {
 
     const meta = document.createElement("span");
     meta.className = "history-meta";
-    meta.textContent = `${item.classificacao || "Sem classificação"} | Pontuação: ${item.pontuacao ?? "-"} | ${formatHistoryDate(item.createdAt)}`;
+    meta.textContent = `${item.classificacao || "Sem classificação"} | Pontuação: ${formatScore(item.pontuacao)} | ${formatHistoryDate(item.createdAt)}`;
 
     li.append(title, meta);
     historyEl.appendChild(li);
@@ -566,7 +544,7 @@ function renderHistory(items) {
 
 function getCaptureWarning(pageData) {
   const text = String(pageData.texto || "").replace(/\s+/g, " ").trim();
-  const wordCount = text ? text.split(/\s+/).length : 0;
+  const wordCount = countWords(text);
 
   if (wordCount < 80) {
     return "A extensão encontrou pouco texto da notícia. Tente abrir a matéria completa antes de analisar.";
@@ -610,7 +588,7 @@ async function clearHistory() {
   setLoading(clearHistoryBtn, true, "Limpando...", "Limpar histórico");
 
   try {
-    const response = await requestBackend(`/historico?clientId=${encodeURIComponent(getClientId())}`, {
+    const response = await requestBackend("/historico", {
       method: "DELETE"
     });
 
@@ -689,7 +667,7 @@ function buildPlainReport(report) {
     `Autor: ${result.autor || payload.autor || "-"}`,
     `Data: ${result.data || payload.data || "-"}`,
     `Classificação: ${result.classificacao}`,
-    `Pontuação: ${result.pontuacao}`,
+    `Pontuação: ${formatScore(result.pontuacao, result.conclusiva)}`,
     `Modo: ${result.modo}`,
     `Gemini: ${result.geminiStatus || "-"}`,
     "",
@@ -699,7 +677,7 @@ function buildPlainReport(report) {
     "Palavras-chave:",
     (result.palavrasChave || []).join(", ") || "Nenhuma",
     "",
-    "Análise da IA:",
+    "Parecer da IA:",
     result.analiseIA || "Não usada nesta execução.",
     "",
     "Recomendação:",
@@ -752,7 +730,31 @@ function getRiskClass(classificacao) {
     return "risk-medium";
   }
 
-  return "risk-low";
+  if (value.includes("baixo")) {
+    return "risk-low";
+  }
+
+  return "risk-neutral";
+}
+
+function countWords(text) {
+  return (String(text || "").match(/\b[\p{L}\p{N}][\p{L}\p{N}'-]*\b/gu) || []).length;
+}
+
+function formatScore(score, conclusiva = true) {
+  if (conclusiva === false || score === null || score === undefined) {
+    return "não conclusiva";
+  }
+
+  return score;
+}
+
+function formatCriterionPoints(points) {
+  if (points === null || points === undefined) {
+    return "não conclusivo";
+  }
+
+  return points > 0 ? `+${points}` : points;
 }
 
 function setLoading(button, isLoading, loadingText, idleText) {
@@ -779,7 +781,7 @@ function setStatus(message, type = "info") {
 }
 
 function setBackendError() {
-  finishOperation("Não foi possível conectar ao backend. Verifique se o servidor está rodando na porta 3000, se o IP de rede está configurado e clique em Verificar backend.", "error");
+  finishOperation("Não foi possível conectar ao backend. Verifique sua conexão e clique em Verificar backend.", "error");
 }
 
 function scrollToResult() {

@@ -2,14 +2,27 @@ require("dotenv").config();
 
 const express = require("express");
 const cors = require("cors");
-const { initializeDatabase, deleteHistory, getHistory, getTrustedSources, getStats } = require("./database");
+const { databaseKind, initializeDatabase, deleteHistory, getHistory, getTrustedSources, getStats } = require("./database");
 const { analyzeContent, getGeminiMode } = require("./analysisService");
 const { isGeminiEnabled } = require("./geminiService");
+const { createCorsOptions, createRateLimiter, registerClient, requireClient, resolveClient } = require("./security");
 
 const app = express();
 let initializationPromise = null;
+const analyzeRateLimit = createRateLimiter({
+  max: Number(process.env.RATE_LIMIT_ANALISAR_POR_MINUTO) || 10
+});
+const registerRateLimit = createRateLimiter({
+  max: 5,
+  message: "Muitos registros em pouco tempo. Tente novamente em instantes."
+});
+const requireInstallation = requireClient();
 
-app.use(cors({ origin: true }));
+if (process.env.VERCEL) {
+  app.set("trust proxy", 1);
+}
+
+app.use(cors(createCorsOptions()));
 app.use(express.json({ limit: "1mb" }));
 
 app.get("/health", (request, response) => {
@@ -17,8 +30,8 @@ app.get("/health", (request, response) => {
     status: "ok",
     geminiConfigurado: isGeminiEnabled(),
     modo: getGeminiMode(),
-    banco: process.env.SUPABASE_URL ? "supabase" : "sqlite",
-    supabaseConfigurado: Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY)
+    banco: databaseKind(),
+    supabaseConfigurado: databaseKind() === "supabase"
   });
 });
 
@@ -39,9 +52,22 @@ app.use(async (request, response, next) => {
   }
 });
 
-app.post("/analisar", async (request, response) => {
+app.post("/registrar", registerRateLimit, (request, response) => {
+  const registration = registerClient();
+
+  if (!registration) {
+    response.status(503).json({ erro: "Registro indisponível no momento." });
+    return;
+  }
+
+  response.json(registration);
+});
+
+app.post("/analisar", analyzeRateLimit, async (request, response) => {
   try {
-    const result = await analyzeContent(request.body || {});
+    // O dono da análise vem da credencial, nunca do corpo do pedido.
+    const client = resolveClient(request);
+    const result = await analyzeContent({ ...(request.body || {}), clientId: client ? client.clientId : "", client_id: "" });
     response.json(result);
   } catch (error) {
     console.error("Erro ao analisar conteúdo:", error);
@@ -52,9 +78,9 @@ app.post("/analisar", async (request, response) => {
   }
 });
 
-app.get("/historico", async (request, response) => {
+app.get("/historico", requireInstallation, async (request, response) => {
   try {
-    const rows = await getHistory(getClientId(request));
+    const rows = await getHistory(request.client.clientId);
     response.json(rows.map(normalizeHistoryRow));
   } catch (error) {
     console.error("Erro ao consultar histórico:", error);
@@ -62,16 +88,9 @@ app.get("/historico", async (request, response) => {
   }
 });
 
-app.delete("/historico", async (request, response) => {
+app.delete("/historico", requireInstallation, async (request, response) => {
   try {
-    const clientId = getClientId(request);
-
-    if (!clientId) {
-      response.status(400).json({ erro: "clientId é obrigatório para limpar o histórico." });
-      return;
-    }
-
-    response.json(await deleteHistory(clientId));
+    response.json(await deleteHistory(request.client.clientId));
   } catch (error) {
     console.error("Erro ao limpar histórico:", error);
     response.status(500).json({ erro: "Não foi possível limpar o histórico." });
@@ -87,9 +106,9 @@ app.get("/fontes", async (request, response) => {
   }
 });
 
-app.get("/estatisticas", async (request, response) => {
+app.get("/estatisticas", requireInstallation, async (request, response) => {
   try {
-    response.json(await getStats(getClientId(request)));
+    response.json(await getStats(request.client.clientId));
   } catch (error) {
     console.error("Erro ao consultar estatísticas:", error);
     response.status(500).json({ erro: "Não foi possível consultar as estatísticas." });
@@ -107,10 +126,6 @@ function ensureInitialized() {
   }
 
   return initializationPromise;
-}
-
-function getClientId(request) {
-  return String(request.query.clientId || request.headers["x-confereai-client-id"] || "").slice(0, 120);
 }
 
 function normalizeHistoryRow(row) {
