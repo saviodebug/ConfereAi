@@ -1,4 +1,4 @@
-/* global Tesseract, requestBackend, getActiveBackendUrl, queryActiveTab, sendTabMessage, executeScriptFile, createTab, getExtensionUrl */
+/* global Tesseract, requestBackend, getActiveBackendUrl, takeHistoryNotice, queryActiveTab, sendTabMessage, executeScriptFile, createTab, getExtensionUrl */
 
 const MAX_IMAGE_SIZE_BYTES = 12 * 1024 * 1024;
 const MAX_OCR_IMAGE_SIDE = 1800;
@@ -64,6 +64,7 @@ pastePrintBox.addEventListener("paste", handlePrintPaste);
 document.addEventListener("paste", handlePrintPaste);
 
 document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("historyNotice").hidden = !takeHistoryNotice();
   checkBackendHealth();
   loadHistoryAndStats();
 });

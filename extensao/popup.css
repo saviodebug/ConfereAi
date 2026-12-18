@@ -517,3 +517,13 @@ footer {
   font-size: 12px;
   line-height: 1.35;
 }
+
+.history-notice {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-left: 3px solid #b7791f;
+  background: #fffaf0;
+  color: #5f4b1c;
+  font-size: 12px;
+  line-height: 1.4;
+}

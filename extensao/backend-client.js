@@ -5,8 +5,10 @@
 // assinada para esta instalação; ela fica guardada só aqui e vai no
 // cabeçalho Authorization, nunca na URL.
 const BACKEND_URLS = CONFEREAI_BACKEND_URLS;
+// Versões até a 1.2.x guardavam um UUID como identificador. Ele não é mais usado
+// (não prova a quem pertence o histórico antigo); sobra só para mostrar o aviso uma vez.
 const LEGACY_ID_KEY = "confereaiClientId";
-const LEGACY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const HISTORY_NOTICE_KEY = "confereaiAvisoHistorico";
 
 let activeBackendUrl = null;
 const pendingRegistrations = new Map();
@@ -15,19 +17,11 @@ function tokenKey(baseUrl) {
   return `confereaiToken:${baseUrl}`;
 }
 
-function legacyClientId() {
-  const value = localStorage.getItem(LEGACY_ID_KEY) || "";
-  return LEGACY_ID.test(value) ? value : "";
-}
-
-// Versões até a 1.2.x guardavam um UUID; ele é levado no registro para a
-// instalação continuar vendo o próprio histórico.
 async function registerInstallation(baseUrl) {
-  const legado = legacyClientId();
   const response = await fetch(`${baseUrl}/registrar`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(legado ? { legado } : {})
+    body: "{}"
   });
 
   if (!response.ok) {
@@ -56,13 +50,22 @@ function registerOnce(baseUrl) {
 async function authHeaders(baseUrl, renew) {
   const token = (!renew && localStorage.getItem(tokenKey(baseUrl))) || await registerOnce(baseUrl);
 
-  if (token) {
-    return { Authorization: `Bearer ${token}` };
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+// true uma única vez, se esta instalação veio de uma versão com o histórico antigo.
+function takeHistoryNotice() {
+  if (localStorage.getItem(LEGACY_ID_KEY)) {
+    localStorage.removeItem(LEGACY_ID_KEY);
+    localStorage.setItem(HISTORY_NOTICE_KEY, "1");
   }
 
-  // Backend sem registro disponível: usa o formato antigo enquanto ele for aceito.
-  const legado = legacyClientId();
-  return legado ? { "X-Confereai-Client-Id": legado } : {};
+  if (localStorage.getItem(HISTORY_NOTICE_KEY) === "1") {
+    localStorage.setItem(HISTORY_NOTICE_KEY, "visto");
+    return true;
+  }
+
+  return false;
 }
 
 async function requestBackend(path, options) {
