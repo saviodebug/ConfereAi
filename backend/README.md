@@ -29,12 +29,13 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | só em produção; com as duas preenchidas o backend usa o Supabase em vez do SQLite |
 | `USE_GEMINI`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `USE_GEMINI_GROUNDING` | Gemini opcional; sem chave, só regras locais |
 | `CLIENT_TOKEN_SECRET` | assina a credencial de cada instalação; sem ele `POST /registrar` responde 503 |
-| `ACEITAR_CLIENTID_LEGADO` | `1` aceita as versões até a 1.2.x durante a transição; `0` exige a credencial assinada |
 | `HISTORY_RETENTION_DAYS` | análises mais antigas são apagadas na inicialização (padrão 180) |
 | `ALLOWED_ORIGINS` | origens web extras para o CORS (as origens `chrome-extension://` e `moz-extension://` já são aceitas) |
 | `RATE_LIMIT_ANALISAR_POR_MINUTO` | limite de `POST /analisar` por IP; acima dele a resposta é 429 |
 
-`CLIENT_TOKEN_SECRET` assina a credencial de cada instalação (`POST /registrar` devolve `{ clientId, token }`). Histórico, estatísticas e limpeza exigem `Authorization: Bearer <token>`; o identificador sozinho não dá acesso. Trocar o segredo invalida as credenciais emitidas, e a extensão se registra de novo (com identidade nova).
+`CLIENT_TOKEN_SECRET` assina a credencial de cada instalação (`POST /registrar` devolve `{ clientId, token }`). Histórico, estatísticas e limpeza exigem `Authorization: Bearer <token>`; o identificador sozinho não dá acesso. Trocar o segredo invalida as credenciais emitidas, e a extensão se registra de novo (com identidade nova). `POST /analisar` sem credencial válida devolve a análise mas não grava nada. O identificador das versões até a 1.2.x (UUID) não é aceito: não há como provar a quem ele pertence. O histórico antigo fica no banco, inacessível pela API, até expirar por `HISTORY_RETENTION_DAYS`.
+
+Na Vercel, deploys de Preview (`VERCEL_ENV=preview`) nunca usam o Supabase, mesmo que as variáveis existam: usam um SQLite temporário em `/tmp`.
 
 O SQLite local usa o módulo `node:sqlite` (Node 22.5 ou mais novo).
 

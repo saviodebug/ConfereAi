@@ -36,7 +36,9 @@ backend/ (Express; roda como função na Vercel ou com node server.js)
 
 Rotas: `GET /health`, `POST /registrar`, `POST /analisar`, `GET /fontes`, `GET|DELETE /historico`, `GET /estatisticas`.
 
-Na primeira vez, a extensão se registra no backend e recebe um identificador e uma credencial assinada (HMAC) para ele. Histórico, estatísticas e limpeza exigem essa credencial no cabeçalho `Authorization`; o identificador sozinho não dá acesso, e nada disso vai na URL. Não há conta de usuário: quem apagar os dados da extensão perde o acesso ao histórico antigo, que expira pela política de retenção.
+Na primeira vez, a extensão se registra no backend e recebe um identificador e uma credencial assinada (HMAC) para ele. Histórico, estatísticas e limpeza exigem essa credencial no cabeçalho `Authorization`; o identificador sozinho não dá acesso, e nada disso vai na URL. Não há conta de usuário: quem apagar os dados da extensão perde o acesso ao histórico daquela instalação, que expira pela política de retenção. Sem credencial válida, a análise funciona mas não é gravada.
+
+Desde a versão 1.2.10, o histórico das versões anteriores não é transferido: ele era ligado só a um identificador sem prova de titularidade. Esses dados não ficam acessíveis pela extensão e são apagados pela retenção (180 dias).
 
 ## Tecnologias
 
@@ -71,7 +73,6 @@ Variáveis em `backend/.env.example`:
 | `ALLOWED_ORIGINS` | origens web extras liberadas no CORS, separadas por vírgula (as da extensão já são aceitas) |
 | `RATE_LIMIT_ANALISAR_POR_MINUTO` | limite de `POST /analisar` por IP (padrão 10, contado por instância) |
 | `CLIENT_TOKEN_SECRET` | assina a credencial de cada instalação; um valor por ambiente |
-| `ACEITAR_CLIENTID_LEGADO` | `1` aceita as versões antigas durante a transição; `0` exige a credencial assinada |
 
 O schema das tabelas do Supabase (`analises`, `fontes_confiaveis`, `palavras_chave`) não está versionado; em SQLite elas são criadas automaticamente.
 
