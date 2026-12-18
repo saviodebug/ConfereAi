@@ -11,9 +11,10 @@ O projeto começou como trabalho acadêmico no curso de Ciência da Computação
 - Captura a página aberta: título, URL canônica, autor, data e texto do artigo (com descarte de menus, rodapés e formulários).
 - Lê prints com OCR local (Tesseract.js empacotado na extensão); a imagem pode ser escolhida ou colada com `Ctrl+V`.
 - Envia o texto ao backend, que:
+  - confere se a captura basta para classificar (título, pelo menos 60 palavras e, em prints, confiança do OCR de pelo menos 45%); se não basta, responde "Captura insuficiente", sem pontuação e sem chamar o Gemini;
   - aplica regras locais de pontuação (0 a 2 baixo, 3 a 6 médio, 7 ou mais alto risco);
   - procura palavras-chave eleitorais cadastradas no banco;
-  - opcionalmente usa o Gemini para triagem de escopo (descarta conteúdo sem relação cívica), extração de autor/data quando a página não expõe esses dados e um comentário complementar.
+  - opcionalmente usa o Gemini para triagem de escopo (descarta conteúdo sem relação cívica), extração de autor/data quando a página não expõe esses dados e um parecer complementar de risco (indícios a favor e contra a confiabilidade).
 - Mostra sinais encontrados, critérios aplicados, fontes oficiais sugeridas e o texto capturado (para diagnóstico).
 - Guarda histórico e estatísticas por instalação, com dashboard, limpeza de histórico e exportação do relatório em texto ou HTML.
 
@@ -26,10 +27,11 @@ extensao/ (popup, dashboard, content script, OCR local)
     │  HTTPS, JSON
     ▼
 backend/ (Express; roda como função na Vercel ou com node server.js)
-    ├── rulesService.js     regras e pontuação
-    ├── keywordService.js   palavras-chave do banco
-    ├── geminiService.js    triagem, metadados e análise complementar (opcional)
-    └── database.js         Supabase em produção, SQLite em desenvolvimento
+    ├── captureQualityService.js  texto suficiente para classificar?
+    ├── rulesService.js           regras e pontuação
+    ├── keywordService.js         palavras-chave do banco
+    ├── geminiService.js          triagem, metadados e parecer complementar (opcional)
+    └── database.js               Supabase em produção, SQLite em desenvolvimento
 ```
 
 Rotas: `GET /health`, `POST /registrar`, `POST /analisar`, `GET /fontes`, `GET|DELETE /historico`, `GET /estatisticas`.
@@ -38,21 +40,21 @@ Na primeira vez, a extensão se registra no backend e recebe um identificador e 
 
 ## Tecnologias
 
-Extensão: JavaScript sem framework, Manifest V3, Tesseract.js 7 (ver `extensao/vendor/tesseract/NOTICE.md`). Backend: Node.js, Express 4, `@google/genai`, `@supabase/supabase-js`, `sqlite3` para uso local. Testes com `node:test`.
+Extensão: JavaScript sem framework, Manifest V3, Tesseract.js 7 (ver `extensao/vendor/tesseract/NOTICE.md`). Backend: Node.js, Express 4, `@google/genai`, `@supabase/supabase-js`, `node:sqlite` (Node 22.5+) para uso local. Testes com `node:test`.
 
 ## Instalação da extensão
 
 - Firefox: pela [Mozilla Add-ons](https://addons.mozilla.org/en-US/firefox/addon/conferea%C3%AD/), ou em `about:debugging#/runtime/this-firefox` > "Carregar extensão temporária" > `extensao/manifest.json`.
 - Chrome, Edge ou Brave: `chrome://extensions` > modo de desenvolvedor > "Carregar sem compactação" > pasta `extensao/`.
 
-Os endereços do backend ficam em `extensao/config.js` (e em `host_permissions` no `manifest.json`). Por padrão a extensão usa a API publicada na Vercel e, se ela não responder, tenta `localhost:3000`.
+Os endereços do backend ficam em `extensao/config.js` (e em `host_permissions` no `manifest.json`). A pasta `extensao/` é a versão de produção: usa a API publicada na Vercel e, se ela não responder, tenta `localhost:3000`. Para desenvolver, use o pacote dev (seção "Desenvolvimento"), que só conhece o backend local.
 
 ## Backend local
 
 ```bash
 cd backend
 npm ci
-cp .env.example .env   # preencha só o que for usar
+cp .env.example .env   # SQLite local; gere um CLIENT_TOKEN_SECRET próprio
 npm run dev            # http://localhost:3000
 npm test
 ```
@@ -73,6 +75,16 @@ Variáveis em `backend/.env.example`:
 
 O schema das tabelas do Supabase (`analises`, `fontes_confiaveis`, `palavras_chave`) não está versionado; em SQLite elas são criadas automaticamente.
 
+## Desenvolvimento
+
+Desenvolvimento e produção usam o mesmo repositório e o mesmo código; muda a configuração (detalhes em [backend/README.md](backend/README.md#desenvolvimento-e-produção)):
+
+```bash
+npm run package:dev:chrome    # ou package:dev:firefox
+```
+
+Isso gera `dist/confereai-dev-chrome/` (carregar sem compactação) e o ZIP correspondente, com nome "ConfereAí Dev", ID próprio no Firefox e só `localhost:3000` como backend. O backend local usa SQLite e segredos próprios; nenhum endereço ou chave de produção entra no ambiente de teste.
+
 ## Empacotamento
 
 ```bash
@@ -80,7 +92,7 @@ npm run package:chrome
 npm run package:firefox
 ```
 
-Os scripts usam PowerShell (`scripts/package-extension.ps1`) e geram o ZIP de `extensao/` em `dist/`.
+Os scripts usam PowerShell (`scripts/package-extension.ps1`) e geram o ZIP de `extensao/` em `dist/`, sem `.env`, banco local nem `node_modules` (o script para se achar algum). `-SemLocalhost` gera o pacote de produção sem os endereços de `localhost` (`dist/confereai-<navegador>-<versão>-sem-localhost.zip`).
 
 ## Limitações
 
