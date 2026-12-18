@@ -71,10 +71,6 @@ async function initializeDatabase() {
     return;
   }
 
-  if (process.env.VERCEL) {
-    throw new Error("SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY precisam estar configuradas na Vercel.");
-  }
-
   await run(`
     CREATE TABLE IF NOT EXISTS analises (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -213,6 +209,15 @@ async function saveAnalysis(analysis) {
 }
 
 async function getKeywordTerms() {
+  try {
+    return await readKeywordTerms();
+  } catch (error) {
+    logDatabaseFallback("palavras-chave", error);
+    return keywordSeed.map(([termo]) => termo).sort((a, b) => a.localeCompare(b));
+  }
+}
+
+async function readKeywordTerms() {
   if (useSupabase) {
     const { data, error } = await supabase
       .from("palavras_chave")
@@ -333,7 +338,21 @@ async function getHistory(clientId) {
   );
 }
 
+// Sem banco, a análise continua com as listas embutidas (as mesmas do seed).
+function logDatabaseFallback(what, error) {
+  console.error(`Banco indisponível (${what}); usando a lista embutida:`, error && (error.code || error.name || "erro"));
+}
+
 async function getTrustedSources() {
+  try {
+    return await readTrustedSources();
+  } catch (error) {
+    logDatabaseFallback("fontes", error);
+    return normalizeTrustedSources(trustedSourcesSeed.map(([nome, url, tipo], index) => ({ id: index + 1, nome, url, tipo })));
+  }
+}
+
+async function readTrustedSources() {
   if (useSupabase) {
     const { data, error } = await supabase
       .from("fontes_confiaveis")
