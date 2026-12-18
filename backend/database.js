@@ -1,16 +1,21 @@
 const path = require("path");
 const { createClient } = require("@supabase/supabase-js");
 
-const databasePath = process.env.SQLITE_PATH || path.join(__dirname, "database.sqlite");
-const useSupabase = Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+// Preview da Vercel nunca usa o banco de produção, mesmo que as variáveis existam
+// nesse ambiente: cai no SQLite temporário, só com dados de teste.
+const isPreview = process.env.VERCEL_ENV === "preview";
+const useSupabase = Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) && !isPreview;
+const databasePath = process.env.SQLITE_PATH
+  || (process.env.VERCEL ? "/tmp/confereai.sqlite" : path.join(__dirname, "database.sqlite"));
 const supabase = useSupabase
   ? createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY)
   : null;
-const db = useSupabase
-  ? null
-  : process.env.VERCEL
-    ? null
-    : new (require("node:sqlite").DatabaseSync)(databasePath); // SQLite embutido no Node 22.5+, só para desenvolvimento local
+// SQLite embutido no Node 22.5+: desenvolvimento local, testes e previews.
+const db = useSupabase ? null : new (require("node:sqlite").DatabaseSync)(databasePath);
+
+function databaseKind() {
+  return useSupabase ? "supabase" : "sqlite";
+}
 
 const trustedSourcesSeed = [
   ["TSE", "https://www.tse.jus.br/", "fonte oficial"],
@@ -143,6 +148,12 @@ async function seedKeywords() {
 }
 
 async function saveAnalysis(analysis) {
+  // Análise sem dono (versão antiga ou credencial inválida) não vai para o histórico:
+  // ninguém conseguiria vê-la, e guardar sem necessidade só acumula dado pessoal.
+  if (!analysis.clientId) {
+    return { id: null, changes: 0 };
+  }
+
   if (useSupabase) {
     const { error } = await supabase.from("analises").insert({
       client_id: analysis.clientId,
@@ -473,6 +484,7 @@ async function seedKeywordsSupabase() {
 }
 
 module.exports = {
+  databaseKind,
   initializeDatabase,
   saveAnalysis,
   deleteHistory,

@@ -12,8 +12,7 @@ Object.assign(process.env, {
   SUPABASE_URL: "",
   SUPABASE_SERVICE_ROLE_KEY: "",
   GEMINI_API_KEY: "",
-  CLIENT_TOKEN_SECRET: "segredo-de-teste-nao-e-de-producao",
-  ACEITAR_CLIENTID_LEGADO: "1"
+  CLIENT_TOKEN_SECRET: "segredo-de-teste-nao-e-de-producao"
 });
 
 const { app } = require("../app");
@@ -93,14 +92,39 @@ test("sem credencial, com identificador solto ou token falso: 401 e nenhum dado"
   assert.equal((await pedir("/historico", { method: "DELETE" })).status, 401);
 });
 
-test("instalação antiga continua funcionando e migra sem perder o histórico", async () => {
+test("versão antiga (só UUID): analisa, mas não lê, não grava e não troca o UUID por credencial", async () => {
   const uuid = "0b7e1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d";
-  const antiga = await pedir("/historico", { legado: uuid });
-  assert.equal(antiga.status, 200);
+  const analise = await pedir("/analisar", {
+    method: "POST",
+    legado: uuid,
+    body: JSON.stringify({
+      titulo: "Notícia fictícia da versão antiga",
+      url: "https://exemplo.invalid/antiga",
+      texto: "Texto fictício enviado por uma instalação antiga, com conteúdo suficiente para a análise local por regras. ".repeat(3),
+      clientId: uuid
+    })
+  });
+  assert.equal(analise.status, 200);
+  assert.ok(analise.corpo.classificacao);
 
-  const migrada = await registrar({ legado: uuid });
-  assert.equal(migrada.clientId, uuid);
-  assert.equal((await pedir("/historico", { token: migrada.token })).status, 200);
+  assert.equal((await pedir("/historico", { legado: uuid })).status, 401);
+  assert.equal((await pedir("/estatisticas", { legado: uuid })).status, 401);
+  assert.notEqual((await registrar({ legado: uuid })).clientId, uuid);
+
+  const { DatabaseSync } = require("node:sqlite");
+  const banco = new DatabaseSync(process.env.SQLITE_PATH);
+  const semDono = banco.prepare("SELECT COUNT(*) AS n FROM analises WHERE client_id IS NULL OR client_id = '' OR client_id = ?").get(uuid);
+  banco.close();
+  assert.equal(semDono.n, 0);
+});
+
+test("preview da Vercel não usa o Supabase mesmo com as variáveis presentes", () => {
+  const { execFileSync } = require("node:child_process");
+  const saida = execFileSync(process.execPath, ["-e", "console.log(require('./database').databaseKind())"], {
+    cwd: path.join(__dirname, ".."),
+    env: { ...process.env, VERCEL: "1", VERCEL_ENV: "preview", SUPABASE_URL: "https://exemplo.invalid", SUPABASE_SERVICE_ROLE_KEY: "falsa", SQLITE_PATH: path.join(pasta, "preview.sqlite"), NODE_NO_WARNINGS: "1" }
+  }).toString().trim();
+  assert.equal(saida, "sqlite");
 });
 
 test("captura com pouco texto não recebe pontuação; o histórico guarda até 600 caracteres", async () => {
@@ -131,4 +155,25 @@ test("captura com pouco texto não recebe pontuação; o histórico guarda até 
   const pontuada = historico.find((item) => item.titulo === "Notícia fictícia longa");
   assert.equal(semPontuacao.pontuacao, null);
   assert.equal(pontuada.textoResumo.length, 600);
+});
+
+test("falha ao gravar o histórico não derruba a análise", () => {
+  const { execFileSync } = require("node:child_process");
+  const script = `
+    const caminho = require.resolve("./database");
+    const real = require("./database");
+    require.cache[caminho].exports = { ...real, saveAnalysis: async () => { const e = new Error("23502"); e.code = "23502"; throw e; } };
+    real.initializeDatabase().then(() => require("./analysisService").analyzeContent({
+      clientId: "dono-ficticio-123456789012",
+      titulo: "Notícia fictícia",
+      url: "https://exemplo.invalid/x",
+      texto: "Texto fictício com conteúdo suficiente para a análise local por regras do ConfereAí funcionar. ".repeat(3)
+    })).then((r) => console.log(JSON.stringify({ ok: Boolean(r.classificacao) })), (e) => console.log(JSON.stringify({ ok: false, erro: String(e) })));
+  `;
+  const saida = execFileSync(process.execPath, ["-e", script], {
+    cwd: path.join(__dirname, ".."),
+    env: { ...process.env, SQLITE_PATH: path.join(pasta, "falha.sqlite"), NODE_NO_WARNINGS: "1" },
+    stdio: ["ignore", "pipe", "pipe"]
+  }).toString().trim().split("\n").pop();
+  assert.deepEqual(JSON.parse(saida), { ok: true });
 });

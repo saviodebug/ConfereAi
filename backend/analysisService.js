@@ -1,4 +1,14 @@
 const { saveAnalysis, getTrustedSources } = require("./database");
+
+// O resultado da análise vale mais que o histórico: se gravar falhar, registra
+// só o tipo do erro (sem conteúdo do usuário) e devolve a análise mesmo assim.
+async function saveHistory(record) {
+  try {
+    await saveAnalysis(record);
+  } catch (error) {
+    console.error("Histórico não gravado:", error && (error.code || error.name || "erro"));
+  }
+}
 const { analyzeByRules } = require("./rulesService");
 const { extractKeywords } = require("./keywordService");
 const { classifyScopeAndAnalyzeWithGemini, extractMetadataWithGemini, getGeminiMode } = require("./geminiService");
@@ -15,7 +25,7 @@ async function analyzeContent(input) {
     const fontesSugeridas = await getTrustedSources();
     const result = buildInsufficientCaptureResult(baseContent, captureQuality, fontesSugeridas);
 
-    await saveAnalysis({
+    await saveHistory({
       clientId: baseContent.clientId,
       titulo: baseContent.titulo,
       url: baseContent.url,
@@ -62,7 +72,7 @@ async function analyzeContent(input) {
       aviso: "Esta ferramenta não determina se uma notícia é verdadeira ou falsa. Ela apenas aponta sinais de risco e recomenda verificação em fontes confiáveis."
     };
 
-    await saveAnalysis({
+    await saveHistory({
       clientId: baseContent.clientId,
       titulo: baseContent.titulo,
       url: baseContent.url,
@@ -107,7 +117,7 @@ async function analyzeContent(input) {
     aviso: "Esta ferramenta não determina se uma notícia é verdadeira ou falsa. Ela apenas aponta sinais de risco e recomenda verificação em fontes confiáveis."
   };
 
-  await saveAnalysis({
+  await saveHistory({
     clientId: content.clientId,
     titulo: content.titulo,
     url: content.url,
