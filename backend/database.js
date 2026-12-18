@@ -7,8 +7,51 @@ const isPreview = process.env.VERCEL_ENV === "preview";
 const useSupabase = Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) && !isPreview;
 const databasePath = process.env.SQLITE_PATH
   || (process.env.VERCEL ? "/tmp/confereai.sqlite" : path.join(__dirname, "database.sqlite"));
+// Cada chamada ao Supabase tem prazo: conexão travada não segura a requisição.
+const SUPABASE_TIMEOUT_MS = Number(process.env.SUPABASE_TIMEOUT_MS) || 5000;
+
+function fetchWithTimeout(input, init = {}) {
+  const timeout = AbortSignal.timeout(SUPABASE_TIMEOUT_MS);
+  const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+  return fetch(input, { ...init, signal });
+}
+
+// O PostgREST repete chamadas com falha até 3 vezes (esperando 1, 2 e 4 s): com o
+// banco fora, isso multiplica o prazo. Aqui quem decide é o disjuntor abaixo.
+function withoutRetries(client) {
+  const from = client.from.bind(client);
+  client.from = (relation) => {
+    const query = from(relation);
+    for (const method of ["select", "insert", "update", "upsert", "delete"]) {
+      const original = query[method].bind(query);
+      query[method] = (...args) => {
+        const builder = original(...args);
+        return typeof builder.retry === "function" ? builder.retry(false) : builder;
+      };
+    }
+    return query;
+  };
+  return client;
+}
+
+// Disjuntor: depois de uma falha do banco, por 30 s, leituras usam as listas
+// embutidas e o histórico não é gravado, sem esperar o prazo de novo.
+const DATABASE_COOLDOWN_MS = 30 * 1000;
+let databaseDownUntil = 0;
+
+function markDatabaseDown() {
+  databaseDownUntil = Date.now() + DATABASE_COOLDOWN_MS;
+}
+
+function databaseIsDown() {
+  return Date.now() < databaseDownUntil;
+}
+
 const supabase = useSupabase
-  ? createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY)
+  ? withoutRetries(createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+    auth: { persistSession: false },
+    global: { fetch: fetchWithTimeout }
+  }))
   : null;
 // SQLite embutido no Node 22.5+: desenvolvimento local, testes e previews.
 const db = useSupabase ? null : new (require("node:sqlite").DatabaseSync)(databasePath);
@@ -150,6 +193,10 @@ async function saveAnalysis(analysis) {
     return { id: null, changes: 0 };
   }
 
+  if (databaseIsDown()) {
+    throw new Error("banco indisponível: histórico não gravado");
+  }
+
   if (useSupabase) {
     const { error } = await supabase.from("analises").insert({
       client_id: analysis.clientId,
@@ -210,8 +257,12 @@ async function saveAnalysis(analysis) {
 
 async function getKeywordTerms() {
   try {
+    if (databaseIsDown()) {
+      throw new Error("banco marcado como fora");
+    }
     return await readKeywordTerms();
   } catch (error) {
+    markDatabaseDown();
     logDatabaseFallback("palavras-chave", error);
     return keywordSeed.map(([termo]) => termo).sort((a, b) => a.localeCompare(b));
   }
@@ -345,8 +396,12 @@ function logDatabaseFallback(what, error) {
 
 async function getTrustedSources() {
   try {
+    if (databaseIsDown()) {
+      throw new Error("banco marcado como fora");
+    }
     return await readTrustedSources();
   } catch (error) {
+    markDatabaseDown();
     logDatabaseFallback("fontes", error);
     return normalizeTrustedSources(trustedSourcesSeed.map(([nome, url, tipo], index) => ({ id: index + 1, nome, url, tipo })));
   }
@@ -504,6 +559,7 @@ async function seedKeywordsSupabase() {
 
 module.exports = {
   databaseKind,
+  markDatabaseDown,
   initializeDatabase,
   saveAnalysis,
   deleteHistory,

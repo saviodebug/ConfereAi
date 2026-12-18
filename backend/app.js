@@ -2,7 +2,7 @@ require("dotenv").config();
 
 const express = require("express");
 const cors = require("cors");
-const { databaseKind, initializeDatabase, deleteHistory, getHistory, getTrustedSources, getStats } = require("./database");
+const { databaseKind, markDatabaseDown, initializeDatabase, deleteHistory, getHistory, getTrustedSources, getStats } = require("./database");
 const { analyzeContent, getGeminiMode } = require("./analysisService");
 const { isGeminiEnabled } = require("./geminiService");
 const { createCorsOptions, createRateLimiter, registerClient, requireClient, resolveClient } = require("./security");
@@ -46,6 +46,11 @@ app.get("/", (request, response) => {
 // Banco fora do ar não derruba a análise: /analisar e /registrar seguem
 // funcionando; histórico e estatísticas respondem 503 até o banco voltar.
 app.use(async (request, response, next) => {
+  if (request.path === "/registrar") {
+    next();
+    return;
+  }
+
   try {
     await ensureInitialized();
   } catch (error) {
@@ -129,15 +134,36 @@ app.get("/estatisticas", requireInstallation, requireDatabase, async (request, r
 });
 
 app.use((error, request, response, next) => {
-  console.error("Erro interno do backend:", error);
+  // Só o tipo do erro vai para o log: o erro de JSON inválido carrega o corpo do pedido.
+  if (error && error.type === "entity.parse.failed") {
+    response.status(400).json({ erro: "JSON inválido." });
+    return;
+  }
+
+  if (error && error.type === "entity.too.large") {
+    response.status(413).json({ erro: "Conteúdo grande demais." });
+    return;
+  }
+
+  console.error("Erro interno do backend:", error && (error.code || error.type || error.name || "erro"));
   response.status(500).json({ erro: "Erro interno do backend." });
 });
 
+// Depois de uma falha, espera INIT_RETRY_MS antes de tentar de novo: com o banco
+// fora, cada requisição não paga o tempo de uma inicialização que vai falhar.
+const INIT_RETRY_MS = 30 * 1000;
+let initializationFailedAt = 0;
+
 function ensureInitialized() {
   if (!initializationPromise) {
-    // Falha não fica guardada: a próxima requisição tenta de novo.
+    if (Date.now() - initializationFailedAt < INIT_RETRY_MS) {
+      return Promise.reject(new Error("banco indisponível; nova tentativa em instantes"));
+    }
+
     initializationPromise = initializeDatabase().catch((error) => {
       initializationPromise = null;
+      initializationFailedAt = Date.now();
+      markDatabaseDown();
       throw error;
     });
   }
