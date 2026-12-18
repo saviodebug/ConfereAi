@@ -5,6 +5,7 @@ const cors = require("cors");
 const { initializeDatabase, deleteHistory, getHistory, getTrustedSources, getStats } = require("./database");
 const { analyzeContent, getGeminiMode } = require("./analysisService");
 const { isGeminiEnabled } = require("./geminiService");
+const { getClientId, requireClientId } = require("./security");
 
 const app = express();
 let initializationPromise = null;
@@ -52,7 +53,7 @@ app.post("/analisar", async (request, response) => {
   }
 });
 
-app.get("/historico", async (request, response) => {
+app.get("/historico", requireClientId, async (request, response) => {
   try {
     const rows = await getHistory(getClientId(request));
     response.json(rows.map(normalizeHistoryRow));
@@ -62,16 +63,9 @@ app.get("/historico", async (request, response) => {
   }
 });
 
-app.delete("/historico", async (request, response) => {
+app.delete("/historico", requireClientId, async (request, response) => {
   try {
-    const clientId = getClientId(request);
-
-    if (!clientId) {
-      response.status(400).json({ erro: "clientId é obrigatório para limpar o histórico." });
-      return;
-    }
-
-    response.json(await deleteHistory(clientId));
+    response.json(await deleteHistory(getClientId(request)));
   } catch (error) {
     console.error("Erro ao limpar histórico:", error);
     response.status(500).json({ erro: "Não foi possível limpar o histórico." });
@@ -87,7 +81,7 @@ app.get("/fontes", async (request, response) => {
   }
 });
 
-app.get("/estatisticas", async (request, response) => {
+app.get("/estatisticas", requireClientId, async (request, response) => {
   try {
     response.json(await getStats(getClientId(request)));
   } catch (error) {
@@ -107,10 +101,6 @@ function ensureInitialized() {
   }
 
   return initializationPromise;
-}
-
-function getClientId(request) {
-  return String(request.query.clientId || request.headers["x-confereai-client-id"] || "").slice(0, 120);
 }
 
 function normalizeHistoryRow(row) {

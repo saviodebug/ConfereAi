@@ -284,6 +284,10 @@ async function purgeOldAnalyses() {
 }
 
 async function getHistory(clientId) {
+  if (!clientId) {
+    return [];
+  }
+
   if (useSupabase) {
     let query = supabase
       .from("analises")
@@ -367,6 +371,10 @@ function normalizeTrustedSources(sources) {
 }
 
 async function getStats(clientId) {
+  if (!clientId) {
+    return { total: 0, comGemini: 0, regrasLocais: 0, porClassificacao: [] };
+  }
+
   if (useSupabase) {
     let query = supabase
       .from("analises")
