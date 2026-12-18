@@ -1,6 +1,5 @@
-/* global CONFEREAI_BACKEND_URLS */
+/* global requestBackend, getActiveBackendUrl */
 
-const BACKEND_URLS = CONFEREAI_BACKEND_URLS;
 
 const refreshBtn = document.getElementById("refreshBtn");
 const clearHistoryBtn = document.getElementById("clearHistoryBtn");
@@ -9,7 +8,6 @@ const statsEl = document.getElementById("stats");
 const sourcesEl = document.getElementById("sources");
 const historyEl = document.getElementById("history");
 
-let activeBackendUrl = null;
 
 refreshBtn.addEventListener("click", loadDashboard);
 clearHistoryBtn.addEventListener("click", clearHistory);
@@ -20,9 +18,9 @@ async function loadDashboard() {
 
   try {
     const [statsResponse, sourcesResponse, historyResponse] = await Promise.all([
-      requestBackend(`/estatisticas?clientId=${encodeURIComponent(getClientId())}`),
+      requestBackend("/estatisticas"),
       requestBackend("/fontes"),
-      requestBackend(`/historico?clientId=${encodeURIComponent(getClientId())}`)
+      requestBackend("/historico")
     ]);
 
     if (!statsResponse.ok || !sourcesResponse.ok || !historyResponse.ok) {
@@ -32,7 +30,7 @@ async function loadDashboard() {
     renderStats(await statsResponse.json());
     renderSources(await sourcesResponse.json());
     renderHistory(await historyResponse.json());
-    statusEl.textContent = `Dados atualizados de ${activeBackendUrl}.`;
+    statusEl.textContent = `Dados atualizados de ${getActiveBackendUrl()}.`;
   } catch (error) {
     statusEl.textContent = "Não foi possível carregar o dashboard. Verifique sua conexão e tente atualizar.";
   }
@@ -50,7 +48,7 @@ async function clearHistory() {
   statusEl.textContent = "Limpando histórico...";
 
   try {
-    const response = await requestBackend(`/historico?clientId=${encodeURIComponent(getClientId())}`, {
+    const response = await requestBackend("/historico", {
       method: "DELETE"
     });
 
@@ -66,44 +64,6 @@ async function clearHistory() {
     clearHistoryBtn.disabled = false;
     clearHistoryBtn.textContent = "Limpar histórico";
   }
-}
-
-async function requestBackend(path, options) {
-  const urls = activeBackendUrl
-    ? [activeBackendUrl, ...BACKEND_URLS.filter((url) => url !== activeBackendUrl)]
-    : BACKEND_URLS;
-  let lastError;
-
-  for (const baseUrl of urls) {
-    try {
-      const requestOptions = {
-        ...(options || {}),
-        headers: {
-          ...(options && options.headers ? options.headers : {}),
-          "X-Confereai-Client-Id": getClientId()
-        }
-      };
-      const response = await fetch(`${baseUrl}${path}`, requestOptions);
-      activeBackendUrl = baseUrl;
-      return response;
-    } catch (error) {
-      lastError = error;
-    }
-  }
-
-  throw lastError || new Error("Nenhum backend configurado.");
-}
-
-function getClientId() {
-  const storageKey = "confereaiClientId";
-  let clientId = localStorage.getItem(storageKey);
-
-  if (!clientId) {
-    clientId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
-  }
-
-  localStorage.setItem(storageKey, clientId);
-  return clientId;
 }
 
 function renderStats(stats) {

@@ -1,6 +1,5 @@
-/* global Tesseract, CONFEREAI_BACKEND_URLS, queryActiveTab, sendTabMessage, executeScriptFile, createTab, getExtensionUrl */
+/* global Tesseract, requestBackend, getActiveBackendUrl, queryActiveTab, sendTabMessage, executeScriptFile, createTab, getExtensionUrl */
 
-const BACKEND_URLS = CONFEREAI_BACKEND_URLS;
 const MAX_IMAGE_SIZE_BYTES = 12 * 1024 * 1024;
 const MAX_OCR_IMAGE_SIDE = 1800;
 const MIN_TEXT_LENGTH = 30;
@@ -48,7 +47,6 @@ const statsEl = document.getElementById("stats");
 let ocrWorkerPromise = null;
 let pastedImageFile = null;
 let lastReport = null;
-let activeBackendUrl = null;
 let operationActive = false;
 let ocrStatusMessage = "2/4 Extraindo texto do print com OCR...";
 
@@ -146,7 +144,6 @@ async function analyzePrint() {
 function withNotes(payload) {
   return {
     ...payload,
-    clientId: getClientId(),
     observacoes: notesInput.value.trim()
   };
 }
@@ -180,7 +177,7 @@ async function checkBackendHealth() {
     }
 
     const health = await response.json();
-    backendStatusEl.textContent = `Backend ok em ${activeBackendUrl}. Modo: ${health.modo}. Gemini configurado: ${health.geminiConfigurado ? "sim" : "não"}.`;
+    backendStatusEl.textContent = `Backend ok em ${getActiveBackendUrl()}. Modo: ${health.modo}. Gemini configurado: ${health.geminiConfigurado ? "sim" : "não"}.`;
   } catch (error) {
     backendStatusEl.textContent = "Backend indisponível. Tente novamente em instantes. Em desenvolvimento, confira se o backend local está rodando na porta 3000.";
   }
@@ -189,8 +186,8 @@ async function checkBackendHealth() {
 async function loadHistoryAndStats() {
   try {
     const [historyResponse, statsResponse] = await Promise.all([
-      requestBackend(`/historico?clientId=${encodeURIComponent(getClientId())}`),
-      requestBackend(`/estatisticas?clientId=${encodeURIComponent(getClientId())}`)
+      requestBackend("/historico"),
+      requestBackend("/estatisticas")
     ]);
 
     if (historyResponse.ok) {
@@ -204,44 +201,6 @@ async function loadHistoryAndStats() {
     historyEl.replaceChildren(createListItem("Histórico indisponível enquanto o backend não estiver rodando."));
     statsEl.replaceChildren();
   }
-}
-
-async function requestBackend(path, options) {
-  const urls = activeBackendUrl
-    ? [activeBackendUrl, ...BACKEND_URLS.filter((url) => url !== activeBackendUrl)]
-    : BACKEND_URLS;
-  let lastError;
-
-  for (const baseUrl of urls) {
-    try {
-      const requestOptions = {
-        ...(options || {}),
-        headers: {
-          ...(options && options.headers ? options.headers : {}),
-          "X-Confereai-Client-Id": getClientId()
-        }
-      };
-      const response = await fetch(`${baseUrl}${path}`, requestOptions);
-      activeBackendUrl = baseUrl;
-      return response;
-    } catch (error) {
-      lastError = error;
-    }
-  }
-
-  throw lastError || new Error("Nenhum backend configurado.");
-}
-
-function getClientId() {
-  const storageKey = "confereaiClientId";
-  let clientId = localStorage.getItem(storageKey);
-
-  if (!clientId) {
-    clientId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
-  }
-
-  localStorage.setItem(storageKey, clientId);
-  return clientId;
 }
 
 async function capturePage(tabId) {
@@ -605,7 +564,7 @@ async function clearHistory() {
   setLoading(clearHistoryBtn, true, "Limpando...", "Limpar histórico");
 
   try {
-    const response = await requestBackend(`/historico?clientId=${encodeURIComponent(getClientId())}`, {
+    const response = await requestBackend("/historico", {
       method: "DELETE"
     });
 

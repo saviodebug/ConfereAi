@@ -32,9 +32,9 @@ backend/ (Express; roda como função na Vercel ou com node server.js)
     └── database.js         Supabase em produção, SQLite em desenvolvimento
 ```
 
-Rotas: `GET /health`, `POST /analisar`, `GET /fontes`, `GET|DELETE /historico?clientId=...`, `GET /estatisticas?clientId=...`.
+Rotas: `GET /health`, `POST /registrar`, `POST /analisar`, `GET /fontes`, `GET|DELETE /historico`, `GET /estatisticas`.
 
-O histórico é separado por um `clientId` aleatório gerado na instalação. Ele não é autenticação: quem souber o identificador consegue ler e apagar aquele histórico. As rotas de histórico e estatísticas recusam pedidos sem `clientId`.
+Na primeira vez, a extensão se registra no backend e recebe um identificador e uma credencial assinada (HMAC) para ele. Histórico, estatísticas e limpeza exigem essa credencial no cabeçalho `Authorization`; o identificador sozinho não dá acesso, e nada disso vai na URL. Não há conta de usuário: quem apagar os dados da extensão perde o acesso ao histórico antigo, que expira pela política de retenção.
 
 ## Tecnologias
 

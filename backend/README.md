@@ -69,14 +69,15 @@ npm test
 
 - `GET /health`
 - `POST /analisar`
-- `GET /historico?clientId=...`
-- `DELETE /historico?clientId=...`
+- `POST /registrar`
+- `GET /historico`
+- `DELETE /historico`
 - `GET /fontes`
-- `GET /estatisticas?clientId=...`
+- `GET /estatisticas`
 
 O resultado de `POST /analisar` inclui critérios detalhados, fontes sugeridas, triagem de escopo, metadados encontrados e diagnóstico de uso da Gemini. A triagem de escopo e a análise complementar são feitas em uma única chamada Gemini sempre que possível.
 
-O histórico é separado por `clientId`, obrigatório em `/historico` e `/estatisticas` (sem ele a resposta é 400), e pode ser limpo por instalação com `DELETE /historico?clientId=...`. Análises antigas também são removidas conforme `HISTORY_RETENTION_DAYS`, com padrão de 180 dias.
+O histórico é separado por instalação. `/historico` e `/estatisticas` exigem `Authorization: Bearer <token>` (sem credencial válida a resposta é 401), e `DELETE /historico` limpa só o histórico daquela credencial. Análises antigas também são removidas conforme `HISTORY_RETENTION_DAYS`, com padrão de 180 dias.
 
 ## Segurança da chave
 

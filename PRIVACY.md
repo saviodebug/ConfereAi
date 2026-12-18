@@ -10,7 +10,7 @@ A extensão pode processar:
 - metadados da notícia capturados na página, como título, URL, autor e data quando disponíveis;
 - texto extraído localmente de imagens ou prints enviados pelo usuário;
 - sinais de risco, critérios, palavras-chave e classificação associados a uma análise;
-- um identificador local da instalação da extensão, usado para separar histórico e estatísticas dessa instalação.
+- um identificador da instalação e uma credencial assinada pelo backend, guardados só na extensão, usados para separar histórico e estatísticas dessa instalação.
 
 ## Como os dados são usados
 
